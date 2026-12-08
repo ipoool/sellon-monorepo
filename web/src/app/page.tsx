@@ -5,7 +5,6 @@ import { Pricing } from "@/components/home/pricing";
 import { StoreShowcase, type ShowcaseStore } from "@/components/home/store-showcase";
 import { Highlights } from "@/components/home/highlights";
 import { FeatureExplorer } from "@/components/home/feature-explorer";
-import { MobileApp } from "@/components/home/mobile-app";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { Faq, FAQ_ITEMS } from "@/components/marketing/faq";
 import { CtaBanner } from "@/components/marketing/cta-banner";
@@ -138,7 +137,8 @@ export default async function Home() {
         <StoreShowcase stores={showcase} />
         <Highlights />
         <FeatureExplorer />
-        <MobileApp />
+        {/* The "Segera hadir" mobile-app section is hidden until the app
+            ships; the component stays in components/home/mobile-app.tsx. */}
         <HowItWorks />
         <Pricing plans={plans} />
         <Faq />
