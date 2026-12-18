@@ -216,9 +216,11 @@ Three `products.product_type`: `physical` | `digital` | `course`. Non-physical h
 ### Halaman Jualan (sales pages for ads)
 
 One-page sales sites a seller builds from sections and points ads at: `/{store}/p/{page}`
-(`/p/{page}` on a custom domain — `/p/` is in the middleware allow-list). Pro-gated feature
-`sales_pages` plus a per-tier quota `sales_page_limit` snapshotted onto subscriptions like
-every other limit (Free 0, Pro 3, Bisnis unlimited; migration 0117).
+(`/p/{page}` on a custom domain — `/p/` is in the middleware allow-list). Open to every plan;
+a tier buys how MANY pages via `sales_page_limit`, snapshotted onto subscriptions like every
+other limit (Free 1, Pro 3, Bisnis unlimited; migrations 0117/0118). The quota covers the
+store's OLDEST pages: after a downgrade the rest stop being served publicly and cannot be
+republished (`SalesPageRepo.WithinOldest`), so pages made on a higher tier don't all stay live.
 
 - **Content schema lives in the web app** (`web/src/lib/sales-page.ts`). The API stores
   `sales_pages.content` as raw JSONB, caps its size, and refuses any non-http(s) value under a

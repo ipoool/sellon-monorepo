@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { SalesPageEditor } from "@/components/sales-page/editor/sales-page-editor";
 import type { SPPayment, SPProduct, SPStore } from "@/components/sales-page/types";
 import { draftFromRecord, type SalesPageRecord, type SalesPageStoreInfo } from "@/lib/sales-page";
-import { getMe, hasFeature } from "@/lib/server-auth";
+import { getMe } from "@/lib/server-auth";
 import { publicServerApi, serverApi } from "@/lib/server-api";
 
 export const metadata = { title: "Edit Halaman Jualan" };
@@ -15,7 +15,6 @@ type Params = Promise<{ id: string }>;
 export default async function SalesPageEditorPage({ params }: { params: Params }) {
   const me = await getMe();
   if (!me) redirect("/login");
-  if (!(await hasFeature("sales_pages"))) redirect("/sales-pages");
 
   const { id } = await params;
   const data = await serverApi<{ page: SalesPageRecord; store: SalesPageStoreInfo }>(

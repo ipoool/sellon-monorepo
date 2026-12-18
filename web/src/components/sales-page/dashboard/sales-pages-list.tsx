@@ -92,6 +92,11 @@ export function SalesPagesList({ pages, store }: Props) {
                     {p.title}
                   </Link>
                   <Badge variant={live ? "success" : "default"}>{live ? "Terbit" : "Draft"}</Badge>
+                  {p.over_quota && (
+                    <Badge variant="warning" title="Paketmu sekarang memuat lebih sedikit halaman; halaman terlama yang dihitung.">
+                      Di luar kuota · tidak tampil
+                    </Badge>
+                  )}
                 </div>
                 <p className="mt-1 truncate text-xs text-neutral-500">{url.replace(/^https?:\/\//, "")}</p>
               </div>

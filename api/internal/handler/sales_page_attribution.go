@@ -117,8 +117,7 @@ func (h *StorefrontHandler) resolveSalesPage(ctx context.Context, storeID uuid.U
 }
 
 // orderPageTrackers returns the tracker ids of the page an order came from,
-// or nil. Re-checks the store's entitlement: a lapsed plan stops serving the
-// page, and must stop firing its pixels from the order page too.
+// or nil.
 func (h *StorefrontHandler) orderPageTrackers(ctx context.Context, store *repository.Store, orderID uuid.UUID) map[string]string {
 	if h.salesPages == nil {
 		return nil
@@ -129,11 +128,6 @@ func (h *StorefrontHandler) orderPageTrackers(ctx context.Context, store *reposi
 	}
 	if sp.TikTokPixelID == "" && sp.GA4MeasurementID == "" && sp.GTMContainerID == "" {
 		return nil
-	}
-	if h.subs != nil {
-		if plan, perr := h.subs.GetPlan(ctx, store.ID); perr == nil && plan != "pro" && plan != "bisnis" {
-			return nil
-		}
 	}
 	domain := ""
 	if store.CustomDomain != nil && store.DomainStatus == "active" {

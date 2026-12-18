@@ -157,6 +157,24 @@ func (r *SalesPageRepo) HasAtLeast(ctx context.Context, storeID uuid.UUID, n int
 	return exists, err
 }
 
+// WithinOldest reports whether pageID is among the store's n oldest pages
+// (by creation) — the ones a quota of n covers. Bounded by LIMIT n, so it
+// costs the same however many pages a store holds. n <= 0 covers none.
+func (r *SalesPageRepo) WithinOldest(ctx context.Context, storeID, pageID uuid.UUID, n int) (bool, error) {
+	if n <= 0 {
+		return false, nil
+	}
+	var ok bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+		    SELECT 1 FROM (
+		        SELECT id FROM sales_pages WHERE store_id = $1
+		        ORDER BY created_at ASC, id ASC LIMIT $3
+		    ) oldest WHERE oldest.id = $2
+		)`, storeID, pageID, n).Scan(&ok)
+	return ok, err
+}
+
 // SalesPageInput is every seller-editable field. Status is changed only
 // through SetStatus so publishing stays an explicit act.
 type SalesPageInput struct {

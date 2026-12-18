@@ -70,8 +70,8 @@ export function NewSalesPageDialog({ products, quotaReached, limit, label = "Bua
       <Button
         onClick={() =>
           showError(
-            limit === 0
-              ? "Halaman Jualan tersedia mulai paket Pro"
+            limit <= 1
+              ? `Paket Gratis memuat ${limit} Halaman Jualan. Upgrade ke Pro untuk 3 halaman.`
               : `Kuota ${limit} Halaman Jualan paketmu sudah terpakai. Upgrade ke Bisnis untuk tanpa batas.`,
           )
         }

@@ -151,7 +151,7 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 	// Halaman Jualan. The storefront checkout, the seller order detail and
 	// the CAPI notifier each read the page an order came from.
 	salesPageRepo := repository.NewSalesPageRepo(pool)
-	salesPageHandler := handler.NewSalesPageHandler(salesPageRepo, stores, subscriptions, addonRepo, auditLogger, logger)
+	salesPageHandler := handler.NewSalesPageHandler(salesPageRepo, stores, subscriptions, auditLogger, logger)
 	storefrontHandler.WithSalesPages(salesPageRepo)
 	orderHandler.WithSalesPages(salesPageRepo)
 	metaNotifier.WithSalesPages(salesPageRepo)
@@ -378,10 +378,9 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 
 				r.Get("/dashboard/stats", dashHandler.Stats)
 
-				// Halaman Jualan — Pro and up; the per-tier page quota is
-				// checked on create/duplicate.
+				// Halaman Jualan — open to every plan; what a tier buys is how
+				// MANY pages (sales_page_limit), enforced in the handler.
 				r.Route("/sales-pages", func(r chi.Router) {
-					r.Use(feat(feature.SalesPages))
 					r.Get("/", salesPageHandler.List)
 					r.Post("/", salesPageHandler.Create)
 					r.Get("/{id}", salesPageHandler.Get)

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/sellon/sellon/api/internal/audit"
 	"github.com/sellon/sellon/api/internal/auth"
-	"github.com/sellon/sellon/api/internal/domain/feature"
 	"github.com/sellon/sellon/api/internal/pkg/response"
 	"github.com/sellon/sellon/api/internal/repository"
 )
@@ -24,14 +24,14 @@ import (
 // SalesPageHandler serves Halaman Jualan: one-page sales sites a seller
 // builds from sections and points their ads at.
 //
-// Seller endpoints sit behind RequireFeature(SalesPages). The public read
-// re-checks the entitlement itself, so a store that lapses to Free stops
-// serving its pages instead of keeping a paid feature live.
+// Every plan may use it; a tier buys how MANY pages (sales_page_limit: Free
+// 1, Pro 3, Bisnis unlimited). The quota counts pages oldest-first: a store
+// that downgrades keeps serving its oldest N pages, and the rest stop being
+// public and cannot be republished until it upgrades or deletes some.
 type SalesPageHandler struct {
 	pages  *repository.SalesPageRepo
 	stores *repository.StoreRepo
 	subs   *repository.SubscriptionRepo
-	addons *repository.AddonRepo
 	audit  *audit.Logger
 	logger *slog.Logger
 }
@@ -40,12 +40,11 @@ func NewSalesPageHandler(
 	pages *repository.SalesPageRepo,
 	stores *repository.StoreRepo,
 	subs *repository.SubscriptionRepo,
-	addons *repository.AddonRepo,
 	auditLog *audit.Logger,
 	logger *slog.Logger,
 ) *SalesPageHandler {
 	return &SalesPageHandler{
-		pages: pages, stores: stores, subs: subs, addons: addons,
+		pages: pages, stores: stores, subs: subs,
 		audit: auditLog, logger: logger,
 	}
 }
@@ -304,30 +303,67 @@ func storeURLInfo(s *repository.Store) map[string]any {
 // quotaReached answers whether the store may create another page, and with
 // what limit. Fails open on a lookup error, like every other quota here: a
 // DB blip must not block a paying seller.
-func (h *SalesPageHandler) quotaReached(r *http.Request, storeID uuid.UUID) (bool, int) {
+func (h *SalesPageHandler) quotaReached(r *http.Request, storeID uuid.UUID) (bool, int, string) {
 	sub, err := h.subs.GetOrCreate(r.Context(), storeID)
 	if err != nil {
-		return false, -1
+		return false, -1, ""
 	}
 	limit := salesPageLimitForSub(sub)
 	if limit < 0 {
-		return false, limit
+		return false, limit, sub.Plan
 	}
 	over, err := h.pages.HasAtLeast(r.Context(), storeID, limit)
 	if err != nil {
-		return false, limit
+		return false, limit, sub.Plan
 	}
-	return over, limit
+	return over, limit, sub.Plan
 }
 
-func writeQuotaReached(w http.ResponseWriter, limit int) {
+// upgradeTarget is the next tier that holds more pages than plan does.
+func upgradeTarget(plan string) string {
+	if plan == "pro" {
+		return "bisnis"
+	}
+	return "pro"
+}
+
+func writeQuotaReached(w http.ResponseWriter, limit int, plan string) {
+	to := upgradeTarget(plan)
+	label := "Pro"
+	if to == "bisnis" {
+		label = "Bisnis"
+	}
 	response.JSON(w, http.StatusPaymentRequired, map[string]any{
 		"code": "LIMIT_REACHED",
 		"error": "Kuota Halaman Jualan paketmu (" + strconv.Itoa(limit) +
-			" halaman) sudah terpakai. Upgrade ke Bisnis untuk halaman tanpa batas.",
+			" halaman) sudah terpakai. Upgrade ke " + label + " untuk lebih banyak halaman.",
 		"limit":      limit,
-		"upgrade_to": "bisnis",
+		"upgrade_to": to,
 	})
+}
+
+// pageLimit is the store's current page quota; -1 (unlimited) on a lookup
+// error so a DB blip never takes a seller's live ad page down.
+func (h *SalesPageHandler) pageLimit(r *http.Request, storeID uuid.UUID) int {
+	sub, err := h.subs.GetOrCreate(r.Context(), storeID)
+	if err != nil {
+		return -1
+	}
+	return salesPageLimitForSub(sub)
+}
+
+// withinQuota reports whether a page is one of the store's oldest `limit`
+// pages — the ones its current plan pays for.
+func (h *SalesPageHandler) withinQuota(r *http.Request, storeID, pageID uuid.UUID) bool {
+	limit := h.pageLimit(r, storeID)
+	if limit < 0 {
+		return true
+	}
+	ok, err := h.pages.WithinOldest(r.Context(), storeID, pageID, limit)
+	if err != nil {
+		return true
+	}
+	return ok
 }
 
 func (h *SalesPageHandler) parseID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
@@ -352,13 +388,26 @@ func (h *SalesPageHandler) List(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	limit := -1
-	if sub, err := h.subs.GetOrCreate(r.Context(), store.ID); err == nil {
-		limit = salesPageLimitForSub(sub)
+	limit := h.pageLimit(r, store.ID)
+	// Which pages the plan still covers: the oldest `limit` by creation.
+	covered := map[uuid.UUID]bool{}
+	if limit >= 0 {
+		byAge := make([]repository.SalesPageSummary, len(rows))
+		copy(byAge, rows)
+		sort.SliceStable(byAge, func(i, j int) bool {
+			if byAge[i].CreatedAt.Equal(byAge[j].CreatedAt) {
+				return byAge[i].ID.String() < byAge[j].ID.String()
+			}
+			return byAge[i].CreatedAt.Before(byAge[j].CreatedAt)
+		})
+		for i := 0; i < limit && i < len(byAge); i++ {
+			covered[byAge[i].ID] = true
+		}
 	}
 	out := make([]map[string]any, 0, len(rows))
 	for i := range rows {
 		d := salesPageDTO(&rows[i].SalesPage, false)
+		d["over_quota"] = limit >= 0 && !covered[rows[i].ID]
 		d["views_30d"] = rows[i].Views30d
 		d["orders"] = rows[i].Orders
 		d["paid_orders"] = rows[i].PaidOrders
@@ -408,8 +457,8 @@ func (h *SalesPageHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "toko belum dibuat")
 		return
 	}
-	if over, limit := h.quotaReached(r, store.ID); over {
-		writeQuotaReached(w, limit)
+	if over, limit, plan := h.quotaReached(r, store.ID); over {
+		writeQuotaReached(w, limit, plan)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxSalesPageContentBytes+64*1024)
@@ -516,6 +565,20 @@ func (h *SalesPageHandler) setStatus(w http.ResponseWriter, r *http.Request, sta
 	if !ok {
 		return
 	}
+	if status == "published" && !h.withinQuota(r, store.ID, id) {
+		sub, _ := h.subs.GetOrCreate(r.Context(), store.ID)
+		plan := ""
+		if sub != nil {
+			plan = sub.Plan
+		}
+		response.JSON(w, http.StatusPaymentRequired, map[string]any{
+			"code": "LIMIT_REACHED",
+			"error": "Halaman ini di luar kuota paketmu, jadi tidak bisa diterbitkan. " +
+				"Hapus halaman lain atau upgrade paket.",
+			"upgrade_to": upgradeTarget(plan),
+		})
+		return
+	}
 	p, err := h.pages.SetStatus(r.Context(), id, store.ID, status)
 	if errors.Is(err, repository.ErrSalesPageNotFound) {
 		response.Error(w, http.StatusNotFound, "halaman tidak ditemukan")
@@ -559,8 +622,8 @@ func (h *SalesPageHandler) Duplicate(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if over, limit := h.quotaReached(r, store.ID); over {
-		writeQuotaReached(w, limit)
+	if over, limit, plan := h.quotaReached(r, store.ID); over {
+		writeQuotaReached(w, limit, plan)
 		return
 	}
 	title := src.Title + " (salinan)"
@@ -711,20 +774,6 @@ func (h *SalesPageHandler) Stats(w http.ResponseWriter, r *http.Request) {
 
 // ── Public ──────────────────────────────────────────────────────────────
 
-// entitled reports whether a store may still serve its pages. Fails open on
-// a lookup error so a DB blip does not take a paying seller's ads offline.
-func (h *SalesPageHandler) entitled(r *http.Request, storeID uuid.UUID) bool {
-	sub, err := h.subs.GetOrCreate(r.Context(), storeID)
-	if err != nil {
-		return true
-	}
-	ent, err := h.addons.EntitlementsFor(r.Context(), storeID, sub.Plan)
-	if err != nil {
-		return true
-	}
-	return ent.Has(feature.SalesPages)
-}
-
 // publicPage resolves {slug}/{pageSlug} to a live page, or writes a 404.
 func (h *SalesPageHandler) publicPage(w http.ResponseWriter, r *http.Request) (*repository.Store, *repository.SalesPage, bool) {
 	store, err := h.stores.FindBySlug(r.Context(), chi.URLParam(r, "slug"))
@@ -733,7 +782,7 @@ func (h *SalesPageHandler) publicPage(w http.ResponseWriter, r *http.Request) (*
 		return nil, nil, false
 	}
 	pageSlug := strings.ToLower(chi.URLParam(r, "pageSlug"))
-	if !salesPageSlugRe.MatchString(pageSlug) || !h.entitled(r, store.ID) {
+	if !salesPageSlugRe.MatchString(pageSlug) {
 		response.Error(w, http.StatusNotFound, "halaman tidak ditemukan")
 		return nil, nil, false
 	}
@@ -742,6 +791,13 @@ func (h *SalesPageHandler) publicPage(w http.ResponseWriter, r *http.Request) (*
 		if !errors.Is(err, repository.ErrSalesPageNotFound) {
 			h.logger.Error("sales page public", "err", err)
 		}
+		response.Error(w, http.StatusNotFound, "halaman tidak ditemukan")
+		return nil, nil, false
+	}
+	// A page beyond what the current plan covers (after a downgrade) is
+	// not served, so the quota cannot be dodged by creating pages on a
+	// higher tier and dropping back.
+	if !h.withinQuota(r, store.ID, p.ID) {
 		response.Error(w, http.StatusNotFound, "halaman tidak ditemukan")
 		return nil, nil, false
 	}

@@ -737,8 +737,7 @@ export type GatedFeature =
   | "table_qr"
   | "membership"
   | "loyalty"
-  | "meta_integration"
-  | "sales_pages";
+  | "meta_integration";
 
 export type AddonCode = "kasir" | "ai" | "membership";
 

@@ -231,6 +231,8 @@ export type SalesPageRecord = Omit<SalesPageDraft, "content"> & {
 };
 
 export type SalesPageListRow = SalesPageRecord & {
+  /** Beyond what the current plan covers (oldest pages count first): not served publicly. */
+  over_quota?: boolean;
   views_30d: number;
   orders: number;
   paid_orders: number;

@@ -12,7 +12,7 @@ import (
 	"github.com/sellon/sellon/api/internal/repository"
 )
 
-// The page quota follows every other tier limit: Free holds none, a plan
+// The page quota follows every other tier limit: Free holds one, a plan
 // change snapshots the new tier's number onto the subscription, and the
 // create-path check is a bounded probe.
 func TestSalesPageQuotaSnapshotsWithPlan(t *testing.T) {
@@ -27,10 +27,10 @@ func TestSalesPageQuotaSnapshotsWithPlan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get sub: %v", err)
 	}
-	if sub.SalesPageLimit != 0 {
-		t.Fatalf("free tier sales_page_limit = %d, want 0", sub.SalesPageLimit)
+	if sub.SalesPageLimit != 1 {
+		t.Fatalf("free tier sales_page_limit = %d, want 1", sub.SalesPageLimit)
 	}
-	if over, _ := pages.HasAtLeast(ctx, storeID, sub.SalesPageLimit); !over {
+	if over, _ := pages.HasAtLeast(ctx, storeID, 0); !over {
 		t.Fatal("a zero quota must read as already reached")
 	}
 
@@ -205,5 +205,45 @@ func TestSalesPageOrderAttributionAndStats(t *testing.T) {
 	sp, _ = pages.ForOrder(ctx, storeID, o.ID)
 	if sp.PageID != nil || sp.Attribution["utm_campaign"] != "lebaran" {
 		t.Fatalf("after delete: page link should be cleared, attribution kept: %+v", sp)
+	}
+}
+
+// After a downgrade the quota covers the OLDEST pages only, so pages made on
+// a higher tier cannot all stay live on a lower one.
+func TestSalesPageQuotaCoversOldestPages(t *testing.T) {
+	pool := testPool(t)
+	defer pool.Close()
+	ctx := context.Background()
+	storeID, _ := seedStoreProduct(t, pool)
+	pages := repository.NewSalesPageRepo(pool)
+
+	var ids []string
+	for _, slug := range []string{"pertama", "kedua", "ketiga"} {
+		p, err := pages.Create(ctx, storeID, repository.SalesPageInput{Slug: slug, Title: slug, Content: json.RawMessage(`{}`)})
+		if err != nil {
+			t.Fatalf("create %s: %v", slug, err)
+		}
+		ids = append(ids, p.ID.String())
+		// Distinct creation times; equal timestamps fall back to id order.
+		if _, err := pool.Exec(ctx, `UPDATE sales_pages SET created_at = now() - make_interval(mins => $2) WHERE id = $1`,
+			p.ID, 10-len(ids)); err != nil {
+			t.Fatalf("age page: %v", err)
+		}
+	}
+	list, _ := pages.ListByStore(ctx, storeID)
+	byID := map[string]repository.SalesPageSummary{}
+	for _, p := range list {
+		byID[p.ID.String()] = p
+	}
+	for i, id := range ids {
+		for _, n := range []int{0, 1, 3} {
+			got, err := pages.WithinOldest(ctx, storeID, byID[id].ID, n)
+			if err != nil {
+				t.Fatalf("within oldest: %v", err)
+			}
+			if want := i < n; got != want {
+				t.Errorf("page %d with quota %d: within=%v, want %v", i, n, got, want)
+			}
+		}
 	}
 }

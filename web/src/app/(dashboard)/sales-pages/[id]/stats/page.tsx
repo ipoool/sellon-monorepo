@@ -8,7 +8,7 @@ import { Stat } from "@/components/ui/stat";
 import { SalesPageStatsChart } from "@/components/sales-page/dashboard/stats-chart";
 import { formatRupiah } from "@/lib/format";
 import type { SalesPageRecord, SalesPageStoreInfo } from "@/lib/sales-page";
-import { getMe, hasFeature } from "@/lib/server-auth";
+import { getMe } from "@/lib/server-auth";
 import { serverApi } from "@/lib/server-api";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +47,6 @@ export default async function SalesPageStatsPage({
 }) {
   const me = await getMe();
   if (!me) redirect("/login");
-  if (!(await hasFeature("sales_pages"))) redirect("/sales-pages");
 
   const { id } = await params;
   const { days: daysParam } = await searchParams;

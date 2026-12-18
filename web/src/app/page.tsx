@@ -48,7 +48,7 @@ const fallbackPlans: PublicPlan[] = [
     staff_limit: 1,
     order_monthly_limit: 50,
     promo_limit: -1,
-    sales_page_limit: 0,
+    sales_page_limit: 1,
     description:
       "Cukup untuk warung dan toko kecil yang baru mulai online.",
     features: ["Pembayaran QRIS, transfer, e-wallet", "Laporan dasar"],

@@ -4,10 +4,9 @@ import { MousePointerClick, PanelsTopLeft, ShoppingCart, Target } from "lucide-r
 
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Card } from "@/components/ui/card";
-import { UpgradePrompt } from "@/components/ui/upgrade-prompt";
 import { NewSalesPageDialog, type PickableProduct } from "@/components/sales-page/dashboard/new-page-dialog";
 import { SalesPagesList } from "@/components/sales-page/dashboard/sales-pages-list";
-import { getMe, hasFeature } from "@/lib/server-auth";
+import { getMe } from "@/lib/server-auth";
 import { publicServerApi, serverApi } from "@/lib/server-api";
 import type { SalesPageListRow, SalesPageStoreInfo } from "@/lib/sales-page";
 
@@ -22,18 +21,6 @@ type ListResp = {
 export default async function SalesPagesPage() {
   const me = await getMe();
   if (!me) redirect("/login");
-
-  if (!(await hasFeature("sales_pages"))) {
-    return (
-      <DashboardShell me={me} pageTitle="Halaman Jualan" pageSubtitle="Landing page untuk iklan">
-        <UpgradePrompt
-          feature="Halaman Jualan"
-          tier="pro"
-          description="Bikin landing page satu halaman untuk iklan Meta/TikTok: susun section dengan drag & drop, pembeli checkout langsung di halaman, dan setiap penjualan tercatat lengkap dengan kampanye iklannya."
-        />
-      </DashboardShell>
-    );
-  }
 
   const data = await serverApi<ListResp>("/api/v1/sales-pages");
   const pages = data?.pages ?? [];
@@ -56,6 +43,14 @@ export default async function SalesPagesPage() {
       pageSubtitle={subtitle}
       actions={pages.length > 0 ? <NewSalesPageDialog products={products} quotaReached={quotaReached} limit={limit} /> : undefined}
     >
+      {quotaReached && limit >= 0 && pages.length > 0 && (
+        <p className="mb-4 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-neutral-800">
+          Paketmu memuat {limit} Halaman Jualan dan semuanya sudah terpakai.{" "}
+          <Link href="/settings/subscription" className="font-semibold text-brand-700 underline">
+            {limit <= 1 ? "Upgrade ke Pro untuk 3 halaman" : "Upgrade ke Bisnis untuk tanpa batas"}
+          </Link>
+        </p>
+      )}
       {!store.meta_enabled && pages.length > 0 && (
         <p className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-neutral-800">
           Meta Pixel toko belum aktif, jadi konversi dari halaman ini belum terkirim ke Meta Ads.{" "}
