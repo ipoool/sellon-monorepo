@@ -5,6 +5,7 @@ import { Check, Minus, Plus, ShieldCheck } from "lucide-react";
 
 import { CartProvider, useCart, type CartItem } from "@/components/storefront/cart-context";
 import { CheckoutWizard } from "@/components/storefront/checkout-wizard";
+import { PdfPreviewButton } from "@/components/storefront/pdf-preview-dialog";
 import { formatRupiah } from "@/lib/format";
 import { trackAddToCart } from "@/lib/meta-pixel";
 import { readAttribution, sendPageEvent } from "@/lib/sales-page-client";
@@ -262,6 +263,19 @@ function OrderFormInner({ section, products, store, payment, page, mode, dark }:
                 <span className="font-bold text-brand-700">{formatRupiah(product.price_cents)}</span>
               </p>
             </div>
+          </div>
+        )}
+
+        {product?.preview_pdf_url && (
+          <div className="mt-3">
+            <PdfPreviewButton
+              url={product.preview_pdf_url}
+              title={product.name}
+              pages={product.preview_pages ?? 1}
+              totalPages={product.preview_total_pages ?? product.preview_pages ?? 1}
+              variant="link"
+              label={`Lihat preview ${product.name} (${product.preview_pages ?? 1} halaman)`}
+            />
           </div>
         )}
 

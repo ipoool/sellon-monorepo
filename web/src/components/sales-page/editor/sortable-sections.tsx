@@ -47,6 +47,8 @@ function summary(s: SalesSection): string {
       return s.caption;
     case "offer":
       return s.headline || s.badge;
+    case "product":
+      return s.headline;
     case "spacer":
       return s.line ? "Dengan garis" : "";
   }

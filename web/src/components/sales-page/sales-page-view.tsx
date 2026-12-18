@@ -39,7 +39,10 @@ import { themeStyleForHue } from "@/lib/storefront-theme";
 import { cn } from "@/lib/utils";
 import { waLink } from "@/lib/whatsapp";
 
+import { PdfPreviewButton } from "@/components/storefront/pdf-preview-dialog";
+
 import { SalesPageOrderForm } from "./order-form";
+import { ProductPhotos } from "./product-photos";
 import type { SPMode, SPPageRef, SPPayment, SPProduct, SPStore } from "./types";
 
 const ICONS: Record<FeatureIcon, LucideIcon> = {
@@ -565,6 +568,59 @@ function Offer({ s, ctx, dark }: { s: Extract<SalesSection, { type: "offer" }>; 
             </ul>
           )}
           <PageButtonLink button={s.cta} ctx={ctx} className="w-full" />
+          {p.preview_pdf_url && (
+            <PdfPreviewButton
+              url={p.preview_pdf_url}
+              title={p.name}
+              pages={p.preview_pages ?? 1}
+              totalPages={p.preview_total_pages ?? p.preview_pages ?? 1}
+              className="w-full"
+            />
+          )}
+        </div>
+      </div>
+    </Container>
+  );
+}
+
+function ProductDetail({ s, ctx, dark }: { s: Extract<SalesSection, { type: "product" }>; ctx: Ctx; dark: boolean }) {
+  const p = ctx.products.find((x) => x.id === s.product_id);
+  if (!p) return ctx.mode === "preview" ? <Placeholder ctx={ctx} text="Pilih produk untuk section Detail Produk" /> : null;
+  const compare = p.compare_at_price_cents ?? 0;
+  const off = compare > p.price_cents ? Math.round(((compare - p.price_cents) / compare) * 100) : 0;
+  const hasPhotos = (p.photo_urls ?? []).some((u) => safeUrl(u));
+  return (
+    <Container ctx={ctx}>
+      <div className={cn("grid gap-6", hasPhotos && ctx.wide && "@3xl:grid-cols-2 @3xl:items-start @3xl:gap-10")}>
+        {hasPhotos && <ProductPhotos photos={p.photo_urls ?? []} name={p.name} />}
+        <div className="flex flex-col gap-4">
+          <h2 className={cn("font-display text-2xl font-bold tracking-tight text-balance @2xl:text-3xl", dark ? "text-white" : "text-neutral-900")}>
+            {s.headline || p.name}
+          </h2>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            {off > 0 && <span className={cn("text-base line-through", dark ? "text-neutral-400" : "text-neutral-400")}>{formatRupiah(compare)}</span>}
+            <span className={cn("font-display text-3xl font-extrabold", dark ? "text-brand-300" : "text-brand-700")}>
+              {formatRupiah(p.price_cents)}
+            </span>
+            {off > 0 && <span className="rounded-md bg-danger/10 px-2 py-0.5 text-xs font-bold text-danger">Hemat {off}%</span>}
+          </div>
+          {s.show_description && p.description && (
+            <p className={cn("whitespace-pre-line text-sm leading-relaxed @2xl:text-base", dark ? "text-neutral-300" : "text-neutral-700")}>
+              {p.description}
+            </p>
+          )}
+          <div className="flex flex-col gap-2 @2xl:flex-row">
+            <PageButtonLink button={s.cta} ctx={ctx} />
+            {p.preview_pdf_url && (
+              <PdfPreviewButton
+                url={p.preview_pdf_url}
+                title={p.name}
+                pages={p.preview_pages ?? 1}
+                totalPages={p.preview_total_pages ?? p.preview_pages ?? 1}
+                className="min-h-12"
+              />
+            )}
+          </div>
         </div>
       </div>
     </Container>
@@ -603,6 +659,7 @@ function isEmptySection(s: SalesSection, products: SPProduct[]): boolean {
     case "gallery":
       return !s.images.some((im) => safeUrl(im.image_url));
     case "offer":
+    case "product":
       return !products.some((p) => p.id === s.product_id);
     case "order_form":
       return !s.product_ids.some((id) => products.some((p) => p.id === id));
@@ -622,6 +679,7 @@ const PAD: Record<SalesSection["type"], string> = {
   hero: "py-10 @2xl:py-16",
   spacer: "",
   countdown: "py-6",
+  product: "py-10",
   image: "py-6",
   text: "py-10",
   video: "py-10",
@@ -779,6 +837,9 @@ export function SalesPageView({
               break;
             case "offer":
               body = <Offer s={s} ctx={ctx} dark={dark} />;
+              break;
+            case "product":
+              body = <ProductDetail s={s} ctx={ctx} dark={dark} />;
               break;
             case "order_form":
               // One checkout per page: a second form would mean two carts

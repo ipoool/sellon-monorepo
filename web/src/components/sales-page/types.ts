@@ -18,6 +18,10 @@ export type SPProduct = {
   track_stock?: boolean;
   variants?: { id: string; name: string; price_cents: number; stock: number }[];
   modifiers?: ModifierGroup[];
+  /** Pages-only PDF the seller lets buyers read before paying (digital). */
+  preview_pdf_url?: string;
+  preview_pages?: number;
+  preview_total_pages?: number;
 };
 
 /** The store fields a page needs, from the same public endpoint. */

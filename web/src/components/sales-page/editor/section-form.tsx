@@ -295,6 +295,22 @@ export function SectionForm({ section, products, onChange }: Props) {
         </div>
       );
     }
+    case "product": {
+      const s = section;
+      return (
+        <div className="flex flex-col gap-3">
+          <ProductSelect label="Produk" value={s.product_id} products={products} onChange={(v) => set({ product_id: v })} />
+          <p className="text-[11px] leading-snug text-neutral-500">
+            Semua foto, harga, dan deskripsi diambil langsung dari produk — ubah di menu Produk dan halaman ini ikut
+            berubah. Tombol preview PDF muncul otomatis kalau produk digitalnya mengaktifkan preview.
+          </p>
+          <TextField label="Judul (kosong = nama produk)" value={s.headline} maxLength={200} onChange={(v) => set({ headline: v })} />
+          <SwitchField label="Tampilkan deskripsi produk" checked={s.show_description} onChange={(v) => set({ show_description: v })} />
+          <ButtonEditor label="Tombol" value={s.cta} onChange={(v) => set({ cta: v })} />
+          {bg}
+        </div>
+      );
+    }
     case "offer": {
       const s = section;
       return (

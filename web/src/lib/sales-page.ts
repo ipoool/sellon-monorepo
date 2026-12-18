@@ -141,6 +141,15 @@ export type CountdownSection = Base & {
   expired_text: string;
 };
 
+export type ProductSection = Base & {
+  type: "product";
+  product_id: string;
+  /** Override for the product name; "" shows the name. */
+  headline: string;
+  show_description: boolean;
+  cta: PageButton;
+};
+
 export type OfferSection = Base & {
   type: "offer";
   product_id: string;
@@ -183,6 +192,7 @@ export type SalesSection =
   | GallerySection
   | FaqSection
   | CountdownSection
+  | ProductSection
   | OfferSection
   | OrderFormSection
   | CtaSection
@@ -266,6 +276,7 @@ export const SECTION_META: Record<
   gallery: { label: "Galeri", hint: "Beberapa foto dalam grid" },
   faq: { label: "Tanya Jawab", hint: "Pertanyaan yang sering muncul" },
   countdown: { label: "Hitung Mundur", hint: "Batas waktu promo" },
+  product: { label: "Detail Produk", hint: "Semua foto produk, harga, deskripsi, preview" },
   offer: { label: "Penawaran", hint: "Kartu harga produk dengan poin-poin" },
   order_form: { label: "Form Pesan", hint: "Pembeli checkout langsung di halaman" },
   cta: { label: "Ajakan (CTA)", hint: "Kotak ajakan dengan satu tombol" },
@@ -274,6 +285,7 @@ export const SECTION_META: Record<
 
 export const SECTION_ORDER: SalesSectionType[] = [
   "hero",
+  "product",
   "text",
   "image",
   "video",
@@ -449,6 +461,15 @@ export function blankSection(type: SalesSectionType, productId = ""): SalesSecti
       end.setMinutes(0, 0, 0);
       return { id, type, title: "Promo berakhir dalam", ends_at: end.toISOString(), expired_text: "Promo sudah berakhir" };
     }
+    case "product":
+      return {
+        id,
+        type,
+        product_id: productId,
+        headline: "",
+        show_description: true,
+        cta: defaultButton("order", "Pesan Sekarang"),
+      };
     case "offer":
       return {
         id,
@@ -504,8 +525,8 @@ export function templateContent(key: TemplateKey, productId = ""): SalesPageCont
         settings,
         sections: [
           s("hero"),
+          s("product"),
           withBg(s("features"), "soft"),
-          s("gallery"),
           withBg(s("testimonials"), "soft"),
           s("offer"),
           withBg(s("order_form"), "tinted"),
@@ -531,6 +552,7 @@ export function templateContent(key: TemplateKey, productId = ""): SalesPageCont
         settings,
         sections: [
           hero,
+          s("product"),
           s("video"),
           withBg(features, "soft"),
           steps,
@@ -719,6 +741,15 @@ function normalizeSection(raw: unknown): SalesSection | null {
         expired_text: str(o.expired_text, 200),
       };
     }
+    case "product":
+      return {
+        ...base,
+        type: "product",
+        product_id: str(o.product_id, 64),
+        headline: str(o.headline, 200),
+        show_description: o.show_description !== false,
+        cta: button(o.cta),
+      };
     case "offer":
       return {
         ...base,
@@ -796,7 +827,7 @@ export function normalizeSalesPageContent(raw: unknown): SalesPageContent {
 export function referencedProductIds(content: SalesPageContent): string[] {
   const ids = new Set<string>();
   for (const s of content.sections) {
-    if (s.type === "offer" && s.product_id) ids.add(s.product_id);
+    if ((s.type === "offer" || s.type === "product") && s.product_id) ids.add(s.product_id);
     if (s.type === "order_form") s.product_ids.forEach((p) => ids.add(p));
   }
   return [...ids];
