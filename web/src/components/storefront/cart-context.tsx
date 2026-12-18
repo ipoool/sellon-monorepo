@@ -92,10 +92,17 @@ type FreshProduct = {
 
 type Props = {
   storeSlug: string;
+  /**
+   * Isolates this cart from the store's main one. A Halaman Jualan's inline
+   * order form uses its own scope, so buying from an ad page neither picks up
+   * nor empties what the buyer left in the store cart.
+   */
+  scope?: string;
   children: ReactNode;
 };
 
-export function CartProvider({ storeSlug, children }: Props) {
+export function CartProvider({ storeSlug, scope, children }: Props) {
+  const storageKey = scope ? `${cartKey(storeSlug)}:${scope}` : cartKey(storeSlug);
   const [state, setState] = useState<CartState>({ items: [] });
   const [isHydrated, setIsHydrated] = useState(false);
   const hydrated = useRef(false);
@@ -113,7 +120,7 @@ export function CartProvider({ storeSlug, children }: Props) {
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(cartKey(storeSlug));
+      const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as CartState;
         if (parsed && Array.isArray(parsed.items)) {
@@ -125,7 +132,7 @@ export function CartProvider({ storeSlug, children }: Props) {
     }
     hydrated.current = true;
     setIsHydrated(true);
-  }, [storeSlug]);
+  }, [storageKey]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Persist on every state change. Skip the initial render so we
@@ -133,11 +140,11 @@ export function CartProvider({ storeSlug, children }: Props) {
   useEffect(() => {
     if (!hydrated.current) return;
     try {
-      localStorage.setItem(cartKey(storeSlug), JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
       // Quota exceeded etc. — silent no-op.
     }
-  }, [state, storeSlug]);
+  }, [state, storageKey]);
 
   // Reconcile the cart against the authoritative catalog once after hydration.
   // The cart is a localStorage snapshot: product_type, unit price, stock and

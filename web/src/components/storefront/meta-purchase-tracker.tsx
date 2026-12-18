@@ -22,7 +22,6 @@ export function MetaPurchaseTracker({
   const fired = useRef(false);
   useEffect(() => {
     if (fired.current) return;
-    fired.current = true;
     const key = `meta_purchase_${orderNumber}`;
     try {
       if (localStorage.getItem(key) === "1") return; // already counted
@@ -36,12 +35,31 @@ export function MetaPurchaseTracker({
         quantity: it.quantity,
         item_price: it.unit_price_cents / 100,
       }));
-    trackPurchase(orderNumber, contents, totalCents / 100);
-    try {
-      localStorage.setItem(key, "1");
-    } catch {
-      /* ignore */
-    }
+    // The tracker scripts load afterInteractive, which can land after this
+    // effect; firing at once would hit an undefined global and the event
+    // would be lost. Wait for the page load plus a beat so their stubs exist.
+    const fire = () => {
+      // Marked here, not on mount: StrictMode's mount/unmount/mount would
+      // otherwise cancel the timer and then skip the second run.
+      if (fired.current) return;
+      fired.current = true;
+      trackPurchase(orderNumber, contents, totalCents / 100);
+      try {
+        localStorage.setItem(key, "1");
+      } catch {
+        /* ignore */
+      }
+    };
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(fire, 1200);
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      window.removeEventListener("load", schedule);
+      window.clearTimeout(timer);
+    };
   }, [orderNumber, totalCents, items]);
   return null;
 }

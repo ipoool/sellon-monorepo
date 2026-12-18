@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { BuyerPaymentPanel } from "@/components/storefront/buyer-payment-panel";
 import { PaymentExpiryNotice } from "@/components/storefront/payment-expiry-notice";
 import { MetaPurchaseTracker } from "@/components/storefront/meta-purchase-tracker";
+import { SalesPageTrackers } from "@/components/sales-page/sales-page-trackers";
+import { headers } from "next/headers";
 import { formatRupiah, formatDateTimeID } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 
@@ -73,6 +75,14 @@ type Resp = {
   store: { slug: string; name: string; whatsapp_number: string };
   order: BuyerOrder;
   bank_accounts: PublicBank[];
+  // Set when the order came from a Halaman Jualan with its own trackers, so
+  // the purchase reaches the same TikTok / GA4 / GTM the page loaded.
+  sales_page_trackers?: {
+    tiktok_pixel_id: string;
+    ga4_measurement_id: string;
+    gtm_container_id: string;
+    custom_domain: string;
+  } | null;
 };
 
 async function fetchOrder(slug: string, num: string): Promise<Resp | null> {
@@ -130,6 +140,11 @@ export default async function BuyerOrderPage({
   if (!data) notFound();
 
   const { store, order, bank_accounts } = data;
+  const pageTrackers = data.sales_page_trackers ?? null;
+  // GTM only on the seller's own domain — see SalesPageTrackers.
+  const host = ((await headers()).get("host") ?? "").split(":")[0].toLowerCase();
+  const gtmAllowed =
+    !!pageTrackers?.custom_domain && host === pageTrackers.custom_domain.toLowerCase();
   // Set by the checkout wizard when the server-computed total differed from the
   // one the buyer reviewed (a price moved under a stale cart).
   const totalChanged = updated === "1";
@@ -157,6 +172,14 @@ export default async function BuyerOrderPage({
       {/* Fire the Meta Pixel Purchase only once the order is PAID — mirroring
           the server CAPI chokepoint so browser + server agree and we never
           report a conversion before money is collected. Deduped by order_number. */}
+      {pageTrackers && (
+        <SalesPageTrackers
+          tiktokPixelId={pageTrackers.tiktok_pixel_id}
+          ga4Id={pageTrackers.ga4_measurement_id}
+          gtmId={pageTrackers.gtm_container_id}
+          gtmAllowed={gtmAllowed}
+        />
+      )}
       {isPaid && (
         <MetaPurchaseTracker
           orderNumber={order.order_number}

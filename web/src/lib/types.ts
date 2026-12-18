@@ -570,6 +570,10 @@ export type OrderDetail = {
   updated_at: string;
   items: OrderItem[];
   custom_fields?: { key: string; label: string; value: string }[];
+  /** The Halaman Jualan the order was placed from. */
+  sales_page?: { id: string; slug: string; title: string };
+  /** Ad campaign the buyer arrived with (utm_* and landing_url). */
+  attribution?: Record<string, string>;
 };
 
 export type PaymentGatewayStatus = {
@@ -733,7 +737,8 @@ export type GatedFeature =
   | "table_qr"
   | "membership"
   | "loyalty"
-  | "meta_integration";
+  | "meta_integration"
+  | "sales_pages";
 
 export type AddonCode = "kasir" | "ai" | "membership";
 
@@ -913,6 +918,8 @@ export type PublicPlan = {
   staff_limit: number;
   order_monthly_limit: number;
   promo_limit: number;
+  /** Halaman Jualan per store. 0 = none, -1 = unlimited. */
+  sales_page_limit: number;
   // Marketing copy editable by admin without redeploy.
   description: string;
   features: string[];

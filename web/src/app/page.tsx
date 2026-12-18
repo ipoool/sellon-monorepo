@@ -48,6 +48,7 @@ const fallbackPlans: PublicPlan[] = [
     staff_limit: 1,
     order_monthly_limit: 50,
     promo_limit: -1,
+    sales_page_limit: 0,
     description:
       "Cukup untuk warung dan toko kecil yang baru mulai online.",
     features: ["Pembayaran QRIS, transfer, e-wallet", "Laporan dasar"],
@@ -68,6 +69,7 @@ const fallbackPlans: PublicPlan[] = [
     staff_limit: 5,
     order_monthly_limit: -1,
     promo_limit: -1,
+    sales_page_limit: 3,
     description: "Untuk toko yang sudah punya pelanggan tetap.",
     features: [
       "Template pesan WhatsApp",
@@ -91,6 +93,7 @@ const fallbackPlans: PublicPlan[] = [
     staff_limit: -1,
     order_monthly_limit: -1,
     promo_limit: -1,
+    sales_page_limit: -1,
     description: "Untuk brand yang sudah jalan dan butuh banyak admin.",
     features: [
       "Semua fitur Pro",

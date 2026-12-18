@@ -113,9 +113,23 @@ type Props = {
   taxBps?: number;
   taxInclusive?: boolean;
   taxLabel?: string;
+  embedded?: EmbeddedCheckout;
 };
 
 type Step = 1 | 2 | 3 | 4;
+
+/**
+ * Checkout running inside a Halaman Jualan rather than on /checkout. The
+ * page owns a scoped cart holding just the offer the buyer picked, so an
+ * empty cart is "nothing picked yet", not a reason to leave the page.
+ */
+export type EmbeddedCheckout = {
+  salesPageId: string;
+  /** Read at submit: utm_*, click ids and Meta cookies (see sales-page-client). */
+  getAttribution: () => Record<string, string>;
+  /** Fired once, when the buyer gets past the first step. */
+  onCheckoutStart?: () => void;
+};
 
 /**
  * Display name for a shipping option.
@@ -147,6 +161,7 @@ export function CheckoutWizard({
   taxBps = 0,
   taxInclusive = false,
   taxLabel = "Pajak",
+  embedded,
 }: Props) {
   const { push, replace } = useRouter();
   const { items, subtotal, isAllDigital, hasDigital, isHydrated, clear } = useCart();
@@ -161,21 +176,26 @@ export function CheckoutWizard({
   // localStorage has been read; before that, items is the empty default
   // and a redirect would flash on every fresh visit.
   useEffect(() => {
+    if (embedded) return;
     if (isHydrated && items.length === 0 && !orderPlacedRef.current) {
       replace(`/${storeSlug}/cart`);
     }
-  }, [isHydrated, items.length, replace, storeSlug]);
+  }, [embedded, isHydrated, items.length, replace, storeSlug]);
 
   // Meta Pixel InitiateCheckout — once, after the cart hydrates with items.
+  // Embedded on a Halaman Jualan the form is on screen from the first page
+  // view, so firing on mount would report every visitor as a checkout; there
+  // it fires when the buyer gets past the first step instead (see next()).
   const checkoutTrackedRef = useRef(false);
   useEffect(() => {
+    if (embedded) return;
     if (!isHydrated || items.length === 0 || checkoutTrackedRef.current) return;
     checkoutTrackedRef.current = true;
     trackInitiateCheckout(
       items.map((it) => ({ id: it.product_id, quantity: it.qty, item_price: it.unit_price_cents / 100 })),
       subtotal / 100,
     );
-  }, [isHydrated, items, subtotal]);
+  }, [embedded, isHydrated, items, subtotal]);
 
   const [step, setStep] = useState<Step>(1);
   const [customerName, setCustomerName] = useState("");
@@ -578,6 +598,14 @@ export function CheckoutWizard({
       showError(reason);
       return;
     }
+    if (embedded && step === 1 && !checkoutTrackedRef.current) {
+      checkoutTrackedRef.current = true;
+      trackInitiateCheckout(
+        items.map((it) => ({ id: it.product_id, quantity: it.qty, item_price: it.unit_price_cents / 100 })),
+        subtotal / 100,
+      );
+      embedded.onCheckoutStart?.();
+    }
     // All-digital carts skip the shipping step (2).
     if (step === 1 && skipShippingStep) {
       setStep(3);
@@ -646,6 +674,12 @@ export function CheckoutWizard({
             ),
           })),
           custom_fields: customValues,
+          ...(embedded
+            ? {
+                sales_page_id: embedded.salesPageId,
+                attribution: embedded.getAttribution(),
+              }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1105,7 +1139,11 @@ export function CheckoutWizard({
       )}
 
       <div className="flex items-center justify-between gap-3">
-        {step === 1 ? (
+        {step === 1 && embedded ? (
+          // Embedded on a Halaman Jualan there is no cart to go back to; the
+          // offer picker sits right above the form.
+          <span />
+        ) : step === 1 ? (
           // asChild → one interactive element (a <Link>), not a Button nested
           // inside a Link (two tab stops for one CTA).
           <Button asChild size="md" variant="ghost">

@@ -50,9 +50,14 @@ type Props = {
   // True when the store runs a Meta Pixel — the banner then has to disclose
   // the analytics/ads cookies instead of claiming nothing is shared.
   hasAnalytics?: boolean;
+  // Every tracker the page will load once accepted, by name. A Halaman
+  // Jualan may add TikTok / Google Analytics to the store's Meta Pixel, and
+  // the banner has to name all of them. Overrides hasAnalytics when given.
+  trackerNames?: string[];
 };
 
-export function CookieConsent({ hasAnalytics = false }: Props) {
+export function CookieConsent({ hasAnalytics = false, trackerNames }: Props) {
+  const names = trackerNames ?? (hasAnalytics ? ["Meta Pixel"] : []);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -102,11 +107,11 @@ export function CookieConsent({ hasAnalytics = false }: Props) {
             Kami menggunakan cookies
           </p>
           <p className="mt-1 text-xs leading-relaxed text-neutral-600">
-            {hasAnalytics ? (
+            {names.length > 0 ? (
               <>
                 Keranjang belanja dan preferensi kamu disimpan di perangkat ini.
-                Toko ini juga memakai cookie analitik &amp; iklan (Meta Pixel)
-                yang mengirim data kunjungan ke Meta. Klik &ldquo;Tolak&rdquo;
+                Toko ini juga memakai cookie analitik &amp; iklan ({names.join(", ")})
+                yang mengirim data kunjungan ke penyedianya. Klik &ldquo;Tolak&rdquo;
                 kalau kamu tidak mau — belanja tetap bisa jalan.
               </>
             ) : (

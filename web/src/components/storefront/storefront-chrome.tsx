@@ -30,6 +30,14 @@ export function StorefrontChrome({ storeSlug, pixelId }: Props) {
     pathname.startsWith("/course/");
   if (isCourse) return null;
 
+  // A Halaman Jualan renders its own cookie banner (it has to name the
+  // page's extra trackers) and has no cart: buyers check out on the page.
+  const isSalesPage =
+    pathname.startsWith(`/${storeSlug}/p/`) || pathname.startsWith("/p/");
+  if (isSalesPage) {
+    return pixelId && consent === "accepted" ? <MetaPixel pixelId={pixelId} /> : null;
+  }
+
   return (
     <>
       {pixelId && consent === "accepted" && <MetaPixel pixelId={pixelId} />}

@@ -213,6 +213,33 @@ Three `products.product_type`: `physical` | `digital` | `course`. Non-physical h
 - **Course content** = ordered `course_videos` (YouTube URL + markdown) watched on the OTP-gated viewer; seller preview at `/products/{id}/course-preview` (no OTP).
 - **Access validity ("masa aktif")** — `products.access_validity_value` + `access_validity_unit` (`lifetime`|`week`|`month`|`year`, default lifetime; migration 0094). At mint, `fulfillment.accessExpiry` sets the token's `expires_at` via calendar `AddDate` (lifetime → nil; month/year are calendar-correct, not fixed days). `resolveToken` returns 410 "link sudah kedaluwarsa" past expiry; the viewer/preview show a "masa aktif" badge. Existing tokens keep their issued expiry — no retroactive change.
 
+### Halaman Jualan (sales pages for ads)
+
+One-page sales sites a seller builds from sections and points ads at: `/{store}/p/{page}`
+(`/p/{page}` on a custom domain — `/p/` is in the middleware allow-list). Pro-gated feature
+`sales_pages` plus a per-tier quota `sales_page_limit` snapshotted onto subscriptions like
+every other limit (Free 0, Pro 3, Bisnis unlimited; migration 0117).
+
+- **Content schema lives in the web app** (`web/src/lib/sales-page.ts`). The API stores
+  `sales_pages.content` as raw JSONB, caps its size, and refuses any non-http(s) value under a
+  URL-named key (`checkContentURLs`). `normalizeSalesPageContent` is the one read gate for both
+  the editor and the public renderer — never render stored content without it.
+- **One renderer, two modes**: `SalesPageView` (`mode="live"` public, `"preview"` in the editor).
+  Breakpoints are container queries (`@2xl:`/`@3xl:`/`@5xl:`), not `sm:`/`md:`, so the editor's
+  phone frame previews correctly on a desktop screen.
+- **Inline checkout**: the order-form section runs `CheckoutWizard` with `embedded` on a
+  scoped cart (`CartProvider scope="page:{id}"`), so it never touches the store cart. Orders get
+  `sales_page_id` (only a published page of the same store) and `attribution` (utm_*, click ids,
+  `_fbp`/`_fbc`, IP/UA). `buildAttribution` keeps device identifiers ONLY when the buyer
+  accepted cookies; the CAPI notifier reads them for Purchase matching.
+- **Trackers**: store Meta Pixel (layout) + per-page TikTok/GA4/GTM ids, validated to each
+  vendor's exact shape before storage because they go into `<script>`. Seller GA4 events always
+  use `send_to` (the platform GA shares the global `gtag`). **GTM only loads on the seller's
+  custom domain** — it runs arbitrary code and must not share the sellon.id origin.
+- **Stats**: `sales_page_daily_stats` counts views / CTA clicks / checkout starts per WIB day
+  (rate-limited public endpoint, once per session client-side); orders and revenue come from
+  `orders.sales_page_id`, never from counters.
+
 ### Routes
 
 Verified against `web/src/app` — 86 `page.tsx` files. Public page paths are

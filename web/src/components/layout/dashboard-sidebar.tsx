@@ -9,6 +9,7 @@ import {
   Package,
   Users,
   Megaphone,
+  PanelsTopLeft,
   BarChart3,
   Settings,
   HelpCircle,
@@ -148,6 +149,7 @@ const primaryNav: NavItem[] = [
   { label: "Pembelian", href: "/purchase-orders", icon: Truck },
   { label: "Pelanggan", href: "/customers", icon: Users },
   { label: "Promo", href: "/promos", icon: Megaphone },
+  { label: "Halaman Jualan", href: "/sales-pages", icon: PanelsTopLeft },
   { label: "Laporan & Analytics", href: "/analytics", icon: BarChart3 },
 ];
 

@@ -83,6 +83,9 @@ function PlanCard({
   const [promoLimit, setPromoLimit] = useState(() =>
     limitToInput(plan.promo_limit),
   );
+  const [salesPageLimit, setSalesPageLimit] = useState(() =>
+    limitToInput(plan.sales_page_limit ?? -1),
+  );
   // Marketing copy. features is edited as one-bullet-per-line textarea
   // for simplicity — converted to/from string[] at I/O boundaries.
   const [description, setDescription] = useState(() => plan.description);
@@ -111,6 +114,7 @@ function PlanCard({
   const staffLimitValue = inputToLimit(staffLimit);
   const orderLimitValue = inputToLimit(orderLimit);
   const promoLimitValue = inputToLimit(promoLimit);
+  const salesPageLimitValue = inputToLimit(salesPageLimit);
   const featuresValue = parseFeatures(featuresText);
 
   const dirty =
@@ -121,6 +125,7 @@ function PlanCard({
     staffLimitValue !== plan.staff_limit ||
     orderLimitValue !== plan.order_monthly_limit ||
     promoLimitValue !== plan.promo_limit ||
+    salesPageLimitValue !== (plan.sales_page_limit ?? -1) ||
     description !== plan.description ||
     !sameArray(featuresValue, plan.features) ||
     ctaLabel !== plan.cta_label ||
@@ -148,6 +153,7 @@ function PlanCard({
           staff_limit: staffLimitValue,
           order_monthly_limit: orderLimitValue,
           promo_limit: promoLimitValue,
+          sales_page_limit: salesPageLimitValue,
           description: description.trim(),
           features: featuresValue,
           cta_label: ctaLabel.trim(),
@@ -276,6 +282,13 @@ function PlanCard({
               label="Maks. kode promo"
               value={promoLimit}
               onChange={setPromoLimit}
+              disabled={busy}
+            />
+            <LimitField
+              id={`sales-page-limit-${plan.tier}`}
+              label="Maks. Halaman Jualan"
+              value={salesPageLimit}
+              onChange={setSalesPageLimit}
               disabled={busy}
             />
           </div>

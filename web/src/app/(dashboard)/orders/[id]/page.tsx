@@ -350,6 +350,37 @@ export default async function OrderDetailPage({
                   </dd>
                 </div>
               ))}
+              {(order.sales_page || order.attribution) && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium uppercase tracking-wider text-neutral-500">
+                    Asal pesanan
+                  </dt>
+                  <dd className="mt-0.5 text-neutral-700">
+                    {order.sales_page && (
+                      <Link
+                        href={`/sales-pages/${order.sales_page.id}/stats`}
+                        className="font-medium text-brand-700 hover:underline"
+                      >
+                        Halaman Jualan: {order.sales_page.title}
+                      </Link>
+                    )}
+                    {order.attribution && (
+                      <span className="mt-1 flex flex-wrap gap-1.5">
+                        {(["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const)
+                          .filter((k) => order.attribution?.[k])
+                          .map((k) => (
+                            <span
+                              key={k}
+                              className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-700"
+                            >
+                              {k.replace("utm_", "")}: {order.attribution?.[k]}
+                            </span>
+                          ))}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </Card>
 

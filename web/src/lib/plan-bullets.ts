@@ -25,6 +25,12 @@ export function quotaBullets(plan: PublicPlan): string[] {
   if (plan.promo_limit >= 0) {
     out.push(formatLimit(plan.promo_limit, "kode promo", ""));
   }
+  // Older API responses predate the field; 0 means the tier has none.
+  if (typeof plan.sales_page_limit === "number" && plan.sales_page_limit !== 0) {
+    out.push(
+      formatLimit(plan.sales_page_limit, "Halaman Jualan", "Halaman Jualan tanpa batas"),
+    );
+  }
   return out.filter(Boolean);
 }
 

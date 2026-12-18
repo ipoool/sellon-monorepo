@@ -29,7 +29,7 @@ const API_URL =
 // `/{slug}/cart` → `/{slug}/{slug}/cart`, so every internal storefront link
 // 404'd on a custom domain.
 const STOREFRONT_EXACT_PATHS = new Set(["/", "/cart", "/checkout"]);
-const STOREFRONT_PREFIXES = ["/product/", "/order/", "/course/"];
+const STOREFRONT_PREFIXES = ["/product/", "/order/", "/course/", "/p/"];
 
 function isStorefrontPath(pathname: string): boolean {
   if (STOREFRONT_EXACT_PATHS.has(pathname)) return true;
