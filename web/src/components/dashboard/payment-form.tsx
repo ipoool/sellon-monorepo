@@ -283,6 +283,35 @@ export function PaymentForm({ initial }: { initial: GatewayInfo | null }) {
             </span>
           </p>
 
+          {/* Midtrans is the only gateway wired in today. Sellers already on
+              another provider ask for it here rather than leaving; requests
+              tell us which integration to build next. */}
+          <div
+            role="note"
+            className="mt-4 flex gap-3 rounded-lg border border-brand-200 bg-brand-50 px-3.5 py-3 text-sm text-neutral-700"
+          >
+            <Info className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+            <p>
+              Pakai payment gateway lain (Xendit, Duitku, Tripay, iPaymu, dll.)? Request ke kami lewat{" "}
+              <a
+                href={`mailto:halo@sellon.id?subject=${encodeURIComponent("Request payment gateway")}`}
+                className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+              >
+                halo@sellon.id
+              </a>{" "}
+              atau{" "}
+              <a
+                href={`https://wa.me/6281291006534?text=${encodeURIComponent("Halo SellOn, saya mau request payment gateway selain Midtrans: ")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+              >
+                WhatsApp
+              </a>
+              .
+            </p>
+          </div>
+
           {/* API Keys */}
           <div className="mt-5 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
