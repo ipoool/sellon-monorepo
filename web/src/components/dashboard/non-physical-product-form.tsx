@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { MarkdownField } from "@/components/ui/markdown-field";
 import { PhotoUploader } from "@/components/dashboard/photo-uploader";
 import { FileUploader } from "@/components/dashboard/file-uploader";
+import { PdfPreviewButton } from "@/components/storefront/pdf-preview-dialog";
 import {
   ProductTypeSelector,
   type ProductTypeValue,
@@ -56,6 +57,17 @@ export function NonPhysicalProductForm({
   const [digitalInstructions, setDigitalInstructions] = useState<string>(
     initial?.digital_instructions ?? "",
   );
+  // PDF preview: the API cuts the first N pages into a separate file buyers
+  // can read before paying. Only offered when the uploaded file is a PDF.
+  const [previewEnabled, setPreviewEnabled] = useState<boolean>(initial?.pdf_preview_enabled ?? false);
+  const [previewPages, setPreviewPages] = useState<number>(initial?.pdf_preview_pages ?? 3);
+  const fileIsPDF = /\.pdf$/i.test(digitalFileURL.split(/[?#]/)[0] ?? "");
+  // The stored preview still matches what is on screen (same file + pages).
+  const previewCurrent =
+    !!initial?.pdf_preview_url &&
+    initial.digital_file_url === digitalFileURL &&
+    initial.pdf_preview_pages === previewPages &&
+    previewEnabled;
 
   const [courseVideos, setCourseVideos] = useState<CourseVideoDraft[]>(() =>
     (initial?.course_videos ?? []).map((v: CourseVideo) => ({
@@ -185,6 +197,8 @@ export function NonPhysicalProductForm({
       digital_delivery_url: productType === "digital" ? digitalDeliveryURL.trim() : "",
       digital_file_url: productType === "digital" ? digitalFileURL.trim() : "",
       digital_instructions: productType === "digital" ? digitalInstructions.trim() : "",
+      pdf_preview_enabled: productType === "digital" && fileIsPDF && previewEnabled,
+      pdf_preview_pages: Math.min(50, Math.max(1, Math.round(previewPages || 1))),
       variants: [],
       course_videos: isCourse ? cleanCourseVideos : [],
       // Access validity: only courses set it; lifetime sends value 0.
@@ -226,6 +240,9 @@ export function NonPhysicalProductForm({
       }
 
       showSuccess(isEditing ? "Produk tersimpan" : "Produk baru ditambahkan");
+      // The product saved; only the preview could not be made (not a PDF,
+      // password-protected, …). Say why rather than failing silently.
+      if (data.pdf_preview_warning) showError(data.pdf_preview_warning);
       push("/products");
       refresh();
     } catch (err) {
@@ -451,6 +468,56 @@ export function NonPhysicalProductForm({
                 Upload langsung ke storage SellOn. File dikirim apa adanya —
                 tidak dikompres atau diubah formatnya.
               </p>
+              {fileIsPDF && (
+                <div className="mt-2 flex flex-col gap-3 rounded-lg border border-neutral-200 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <label htmlFor="pdf_preview_enabled" className="text-sm font-medium text-neutral-900">
+                        Tampilkan preview PDF
+                      </label>
+                      <p className="text-xs text-neutral-500">
+                        Calon pembeli bisa membaca beberapa halaman pertama sebelum membeli. File lengkap
+                        tetap hanya terkirim setelah pembayaran lunas.
+                      </p>
+                    </div>
+                    <Switch
+                      id="pdf_preview_enabled"
+                      checked={previewEnabled}
+                      onChange={(e) => setPreviewEnabled(e.target.checked)}
+                    />
+                  </div>
+                  {previewEnabled && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
+                      <label htmlFor="pdf_preview_pages">Maksimal</label>
+                      <Input
+                        id="pdf_preview_pages"
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={previewPages}
+                        onChange={(e) => setPreviewPages(Number(e.target.value))}
+                        className="h-9 w-20"
+                      />
+                      <span>halaman pertama</span>
+                      {previewCurrent && initial?.pdf_preview_url && (
+                        <span className="ml-auto">
+                          <PdfPreviewButton
+                            url={initial.pdf_preview_url}
+                            title={initial.name}
+                            pages={Math.min(previewPages, initial.pdf_preview_total_pages ?? previewPages)}
+                            totalPages={initial.pdf_preview_total_pages ?? previewPages}
+                            variant="link"
+                            label={`Cek preview (${Math.min(previewPages, initial.pdf_preview_total_pages ?? previewPages)} dari ${initial.pdf_preview_total_pages} hlm)`}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {previewEnabled && !previewCurrent && (
+                    <p className="text-xs text-neutral-500">Preview dibuat otomatis saat produk disimpan.</p>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="digital_instructions">Instruksi / Catatan</Label>

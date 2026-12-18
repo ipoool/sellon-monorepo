@@ -147,6 +147,10 @@ type productDTO struct {
 	DigitalDeliveryURL   string       `json:"digital_delivery_url"`
 	DigitalFileURL       string       `json:"digital_file_url"`
 	DigitalInstructions  string       `json:"digital_instructions"`
+	PDFPreviewEnabled    bool         `json:"pdf_preview_enabled"`
+	PDFPreviewPages      int          `json:"pdf_preview_pages"`
+	PDFPreviewURL        string       `json:"pdf_preview_url"`
+	PDFPreviewTotalPages int          `json:"pdf_preview_total_pages"`
 	GTIN                 string       `json:"gtin"`
 	TakeawayEnabled      bool         `json:"takeaway_enabled"`
 	TakeawayChargeCents  int64        `json:"takeaway_charge_cents"`
@@ -245,20 +249,24 @@ func toProductDTO(p *repository.Product, variants []repository.Variant) productD
 		LowStockThreshold: p.LowStockThreshold,
 		WeightG:           p.WeightG, LengthCm: p.LengthCm, WidthCm: p.WidthCm, HeightCm: p.HeightCm,
 		Status: p.Status, PhotoURLs: p.PhotoURLs, HasVariants: p.HasVariants,
-		IsFeatured:          p.IsFeatured,
-		ProductType:         productType,
-		DigitalDeliveryURL:  p.DigitalDeliveryURL,
-		DigitalFileURL:      p.DigitalFileURL,
-		DigitalInstructions: p.DigitalInstructions,
-		GTIN:                p.GTIN,
-		TakeawayEnabled:     p.TakeawayEnabled,
-		TakeawayChargeCents: p.TakeawayChargeCents,
-		TakeawayMaterialID:  uuidPtrString(p.TakeawayMaterialID),
-		AccessValidityValue: p.AccessValidityValue,
-		AccessValidityUnit:  p.AccessValidityUnit,
-		DigitalStockLimit:   p.DigitalStockLimit,
-		Variants:            vDTOs,
-		CreatedAt:           p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		IsFeatured:           p.IsFeatured,
+		ProductType:          productType,
+		DigitalDeliveryURL:   p.DigitalDeliveryURL,
+		DigitalFileURL:       p.DigitalFileURL,
+		DigitalInstructions:  p.DigitalInstructions,
+		PDFPreviewEnabled:    p.PDFPreviewEnabled,
+		PDFPreviewPages:      p.PDFPreviewPages,
+		PDFPreviewURL:        p.PDFPreviewURL,
+		PDFPreviewTotalPages: p.PDFPreviewTotalPages,
+		GTIN:                 p.GTIN,
+		TakeawayEnabled:      p.TakeawayEnabled,
+		TakeawayChargeCents:  p.TakeawayChargeCents,
+		TakeawayMaterialID:   uuidPtrString(p.TakeawayMaterialID),
+		AccessValidityValue:  p.AccessValidityValue,
+		AccessValidityUnit:   p.AccessValidityUnit,
+		DigitalStockLimit:    p.DigitalStockLimit,
+		Variants:             vDTOs,
+		CreatedAt:            p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
 
@@ -595,34 +603,38 @@ type variantInput struct {
 }
 
 type productInput struct {
-	CategoryID          string             `json:"category_id"`
-	Name                string             `json:"name"`
-	Slug                string             `json:"slug"`
-	Description         string             `json:"description"`
-	PriceCents          int64              `json:"price_cents"`
-	CompareAtPriceCents int64              `json:"compare_at_price_cents"`
-	Stock               int                `json:"stock"`
-	LowStockThreshold   int                `json:"low_stock_threshold"`
-	WeightG             int                `json:"weight_g"`
-	LengthCm            int                `json:"length_cm"`
-	WidthCm             int                `json:"width_cm"`
-	HeightCm            int                `json:"height_cm"`
-	Status              string             `json:"status"`
-	PhotoURLs           []string           `json:"photo_urls"`
-	IsFeatured          bool               `json:"is_featured"`
-	ProductType         string             `json:"product_type"` // "physical" | "digital"
-	DigitalDeliveryURL  string             `json:"digital_delivery_url"`
-	DigitalFileURL      string             `json:"digital_file_url"`
-	DigitalInstructions string             `json:"digital_instructions"`
-	GTIN                string             `json:"gtin"`
-	TakeawayEnabled     bool               `json:"takeaway_enabled"`
-	TakeawayChargeCents int64              `json:"takeaway_charge_cents"`
-	TakeawayMaterialID  string             `json:"takeaway_material_id"`
-	AccessValidityValue int                `json:"access_validity_value"`
-	AccessValidityUnit  string             `json:"access_validity_unit"`
-	DigitalStockLimit   *int               `json:"digital_stock_limit"`
-	Variants            []variantInput     `json:"variants"`
-	CourseVideos        []courseVideoInput `json:"course_videos"`
+	CategoryID          string   `json:"category_id"`
+	Name                string   `json:"name"`
+	Slug                string   `json:"slug"`
+	Description         string   `json:"description"`
+	PriceCents          int64    `json:"price_cents"`
+	CompareAtPriceCents int64    `json:"compare_at_price_cents"`
+	Stock               int      `json:"stock"`
+	LowStockThreshold   int      `json:"low_stock_threshold"`
+	WeightG             int      `json:"weight_g"`
+	LengthCm            int      `json:"length_cm"`
+	WidthCm             int      `json:"width_cm"`
+	HeightCm            int      `json:"height_cm"`
+	Status              string   `json:"status"`
+	PhotoURLs           []string `json:"photo_urls"`
+	IsFeatured          bool     `json:"is_featured"`
+	ProductType         string   `json:"product_type"` // "physical" | "digital"
+	DigitalDeliveryURL  string   `json:"digital_delivery_url"`
+	DigitalFileURL      string   `json:"digital_file_url"`
+	DigitalInstructions string   `json:"digital_instructions"`
+	GTIN                string   `json:"gtin"`
+	TakeawayEnabled     bool     `json:"takeaway_enabled"`
+	TakeawayChargeCents int64    `json:"takeaway_charge_cents"`
+	TakeawayMaterialID  string   `json:"takeaway_material_id"`
+	AccessValidityValue int      `json:"access_validity_value"`
+	AccessValidityUnit  string   `json:"access_validity_unit"`
+	DigitalStockLimit   *int     `json:"digital_stock_limit"`
+	// PDF preview of the uploaded deliverable (digital only). Pages is how
+	// many leading pages a buyer may read before paying.
+	PDFPreviewEnabled bool               `json:"pdf_preview_enabled"`
+	PDFPreviewPages   int                `json:"pdf_preview_pages"`
+	Variants          []variantInput     `json:"variants"`
+	CourseVideos      []courseVideoInput `json:"course_videos"`
 }
 
 type courseVideoInput struct {
@@ -928,6 +940,7 @@ func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 			h.logger.Error("sync course videos on create", "err", err)
 		}
 	}
+	previewWarning := h.syncPDFPreview(r.Context(), store.ID, p, in.PDFPreviewEnabled, in.PDFPreviewPages)
 	variants, _ := h.variants.ListByProduct(r.Context(), p.ID)
 	// Re-fetch product to pick up has_variants flag mutation
 	p2, _ := h.products.FindByID(r.Context(), store.ID, p.ID)
@@ -947,7 +960,10 @@ func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 			"status":       p.Status,
 		},
 	})
-	response.JSON(w, http.StatusCreated, map[string]any{"product": toProductDTO(p, variants)})
+	response.JSON(w, http.StatusCreated, map[string]any{
+		"product":             toProductDTO(p, variants),
+		"pdf_preview_warning": previewWarning,
+	})
 }
 
 // PUT /api/v1/products/{id}
@@ -1019,6 +1035,7 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 	} else {
 		_ = h.courseVideos.ReplaceForProduct(r.Context(), p.ID, nil)
 	}
+	previewWarning := h.syncPDFPreview(r.Context(), store.ID, p, in.PDFPreviewEnabled, in.PDFPreviewPages)
 	variants, _ := h.variants.ListByProduct(r.Context(), p.ID)
 	p2, _ := h.products.FindByID(r.Context(), store.ID, p.ID)
 	if p2 != nil {
@@ -1036,7 +1053,10 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 			"status":       p.Status,
 		},
 	})
-	response.JSON(w, http.StatusOK, map[string]any{"product": toProductDTO(p, variants)})
+	response.JSON(w, http.StatusOK, map[string]any{
+		"product":             toProductDTO(p, variants),
+		"pdf_preview_warning": previewWarning,
+	})
 }
 
 // syncVariants runs ReplaceForProduct with sanitized inputs. nil/empty
@@ -1150,7 +1170,7 @@ func (h *ProductHandler) BulkDelete(w http.ResponseWriter, r *http.Request) {
 		var preURLs []string
 		if existing, _ := h.products.FindByID(r.Context(), store.ID, id); existing != nil {
 			preName = existing.Name
-			preURLs = append(append([]string{}, existing.PhotoURLs...), existing.DigitalFileURL)
+			preURLs = append(append([]string{}, existing.PhotoURLs...), existing.DigitalFileURL, existing.PDFPreviewURL)
 		}
 		if err := h.products.Delete(r.Context(), store.ID, id); err != nil {
 			failed++
@@ -1214,7 +1234,7 @@ func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		preName = existing.Name
 		// digital_file_url is an uploaded object too — it was never cleaned up
 		// before, leaking a file per deleted digital product.
-		preURLs = append(append([]string{}, existing.PhotoURLs...), existing.DigitalFileURL)
+		preURLs = append(append([]string{}, existing.PhotoURLs...), existing.DigitalFileURL, existing.PDFPreviewURL)
 	}
 	if err := h.products.Delete(r.Context(), store.ID, id); err != nil {
 		if errors.Is(err, repository.ErrProductNotFound) {

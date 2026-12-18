@@ -131,6 +131,12 @@ export type Product = {
   digital_delivery_url: string;
   digital_file_url: string;
   digital_instructions: string;
+  /** PDF preview of the uploaded deliverable (digital only). */
+  pdf_preview_enabled?: boolean;
+  pdf_preview_pages?: number;
+  /** The generated pages-only object; "" until one exists. */
+  pdf_preview_url?: string;
+  pdf_preview_total_pages?: number;
   gtin: string;
   takeaway_enabled: boolean;
   takeaway_charge_cents: number;

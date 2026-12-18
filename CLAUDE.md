@@ -211,6 +211,13 @@ Three `products.product_type`: `physical` | `digital` | `course`. Non-physical h
 - **Delivery via `download_tokens`.** `fulfillment.OnPaymentPaid` is the **SINGLE token-mint path** (idempotent, keyed by `order_item_id`; called from BOTH the Midtrans webhook AND manual mark-paid). It mints a random 256-bit token per non-physical line item via `PrepareDigitalFulfillment` (digital + course; mixed carts still mint, order auto-completes only when all lines are non-physical), then emails the buyer. Digital → `/download/{token}`; course → `/{slug}/course/{token}`.
 - **Both are email-OTP gated** (see the buyer-OTP auth note above). `/download/{token}` is behind `RequireBuyer` (was public pre-v1.6.1); the course viewer is a client OTP flow (`CourseViewer` → `BuyerOtpGate` → `CoursePlayer`). Access is logged **once per successful OTP verify** (not per page refresh) into `download_logs`; `clientIP` prefers `CF-Connecting-IP`/`X-Forwarded-For` and strips the port.
 - **Course content** = ordered `course_videos` (YouTube URL + markdown) watched on the OTP-gated viewer; seller preview at `/products/{id}/course-preview` (no OTP).
+- **PDF preview** — seller opts in per digital product and picks N pages (≤ 50). The API
+  (`handler/product_pdf_preview.go`, `internal/pdfpreview` on pdfcpu) cuts a SEPARATE object
+  under `{store}/digital-preview/` holding only those pages; the deliverable URL is never shown
+  (`/api/v1/files` is unauthenticated, so the URL being post-payment-only is the protection).
+  Regenerated when the file or N changes, deleted when turned off. Rendered with pdf.js on the
+  main thread (`pdf-preview-dialog.tsx`; a bundler-built Web Worker never answered pdf.js),
+  fetched by relative `/api/...` path in production so custom domains stay same-origin.
 - **Access validity ("masa aktif")** — `products.access_validity_value` + `access_validity_unit` (`lifetime`|`week`|`month`|`year`, default lifetime; migration 0094). At mint, `fulfillment.accessExpiry` sets the token's `expires_at` via calendar `AddDate` (lifetime → nil; month/year are calendar-correct, not fixed days). `resolveToken` returns 410 "link sudah kedaluwarsa" past expiry; the viewer/preview show a "masa aktif" badge. Existing tokens keep their issued expiry — no retroactive change.
 
 ### Halaman Jualan (sales pages for ads)

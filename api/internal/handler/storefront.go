@@ -222,6 +222,11 @@ type publicProductDTO struct {
 	// checkout can offer add-ons/toppings inline without a detail fetch.
 	// Omitted for products with no modifier groups.
 	Modifiers []publicModifierGroupDTO `json:"modifiers,omitempty"`
+	// PDF preview of a digital product: a separate object holding only the
+	// first PreviewPages pages, never the deliverable. Empty when off.
+	PreviewPDFURL     string `json:"preview_pdf_url,omitempty"`
+	PreviewPages      int    `json:"preview_pages,omitempty"`
+	PreviewTotalPages int    `json:"preview_total_pages,omitempty"`
 }
 
 type publicModifierOptionDTO struct {
@@ -497,7 +502,7 @@ func toPublicProduct(p *repository.Product) publicProductDTO {
 			trackStock = false
 		}
 	}
-	return publicProductDTO{
+	dto := publicProductDTO{
 		ID: p.ID.String(), CategoryID: categoryID,
 		Name: p.Name, Slug: p.Slug, Description: p.Description,
 		PriceCents: p.PriceCents, CompareAtPriceCents: p.CompareAtPriceCents,
@@ -506,6 +511,12 @@ func toPublicProduct(p *repository.Product) publicProductDTO {
 		ProductType: productType,
 		TrackStock:  trackStock,
 	}
+	if productType == "digital" && p.PDFPreviewEnabled && p.PDFPreviewURL != "" {
+		dto.PreviewPDFURL = p.PDFPreviewURL
+		dto.PreviewPages = min(p.PDFPreviewPages, p.PDFPreviewTotalPages)
+		dto.PreviewTotalPages = p.PDFPreviewTotalPages
+	}
+	return dto
 }
 
 // GET /api/v1/storefront/{slug}

@@ -50,8 +50,15 @@ type Product struct {
 	// (digital + course). nil = unlimited; otherwise the remaining quantity,
 	// decremented per order like stock. Physical products use Stock instead.
 	DigitalStockLimit *int
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// PDF preview of a digital deliverable (migration 0119). PDFPreviewURL
+	// is the generated pages-only object; empty until one was produced.
+	PDFPreviewEnabled    bool
+	PDFPreviewPages      int
+	PDFPreviewURL        string
+	PDFPreviewSource     string
+	PDFPreviewTotalPages int
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 func (p *Product) IsDigital() bool { return p != nil && p.ProductType == "digital" }
@@ -85,6 +92,7 @@ const productColumns = `id, store_id, category_id, name, slug, description, pric
 	takeaway_enabled, takeaway_charge_cents, takeaway_material_id,
 	access_validity_value, access_validity_unit,
 	digital_stock_limit,
+	pdf_preview_enabled, pdf_preview_pages, pdf_preview_url, pdf_preview_source, pdf_preview_total_pages,
 	created_at, updated_at`
 
 func scanProduct(row pgx.Row, p *Product) error {
@@ -97,8 +105,36 @@ func scanProduct(row pgx.Row, p *Product) error {
 		&p.TakeawayEnabled, &p.TakeawayChargeCents, &p.TakeawayMaterialID,
 		&p.AccessValidityValue, &p.AccessValidityUnit,
 		&p.DigitalStockLimit,
+		&p.PDFPreviewEnabled, &p.PDFPreviewPages, &p.PDFPreviewURL, &p.PDFPreviewSource, &p.PDFPreviewTotalPages,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
+}
+
+// PDFPreviewState is what SetPDFPreview writes.
+type PDFPreviewState struct {
+	Enabled    bool
+	Pages      int
+	URL        string
+	Source     string
+	TotalPages int
+}
+
+// SetPDFPreview records a product's preview settings and the generated
+// object. Store-scoped like every other product write.
+func (r *ProductRepo) SetPDFPreview(ctx context.Context, storeID, productID uuid.UUID, st PDFPreviewState) error {
+	ct, err := r.pool.Exec(ctx, `
+		UPDATE products
+		SET pdf_preview_enabled = $3, pdf_preview_pages = $4, pdf_preview_url = $5,
+		    pdf_preview_source = $6, pdf_preview_total_pages = $7
+		WHERE id = $1 AND store_id = $2`,
+		productID, storeID, st.Enabled, st.Pages, st.URL, st.Source, st.TotalPages)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrProductNotFound
+	}
+	return nil
 }
 
 type ListProductsFilter struct {
