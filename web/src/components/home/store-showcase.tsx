@@ -17,7 +17,7 @@ export type ShowcaseStore = {
 /**
  * "Toko yang sudah jalan di SellOn" — the home page's proof section.
  *
- * Every card is a real store with at least one paid order, and every card
+ * Every card is a real store with at least one active product, and every card
  * links to that store's live public storefront so a visitor can verify the
  * claim instead of trusting it. This replaces the invented statistics and
  * testimonial names the page used to carry (see PRODUCT.md).

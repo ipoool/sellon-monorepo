@@ -634,18 +634,18 @@ type ShowcaseStore struct {
 	ProductCount int
 }
 
-// ListShowcaseStores returns stores that have an active catalogue AND at
-// least one PAID order, ordered by how much they have actually sold.
+// ListShowcaseStores returns stores with at least one active product, for
+// the landing page's "toko yang sudah jalan" section.
 //
-// The paid-order requirement is what makes this proof rather than a
-// directory: an empty shell nobody has bought from never appears. Ordering by
-// paid revenue rather than by most recent sale keeps the showcase stable —
-// one order today should not push an established store off the page — and
-// surfaces the sellers for whom the product is demonstrably working.
+// A live catalogue is the bar (decision 2026-12-18): an order is not
+// required, so a new seller who has stocked their shop appears too. Stores
+// that have sold come first — ordered by paid revenue, which keeps the list
+// stable and leads with sellers for whom the product demonstrably works —
+// then fuller catalogues, then the oldest.
 //
-// The revenue total never leaves this function: it orders the rows and is not
-// selected, because a seller's turnover is theirs and not marketing copy.
-// Stores whose owner is banned, or who opted out, are excluded.
+// The revenue total never leaves this function: it only orders the rows and
+// is not selected, because a seller's turnover is theirs and not marketing
+// copy. Stores whose owner is banned, or who opted out, are excluded.
 func (r *StoreRepo) ListShowcaseStores(ctx context.Context, limit int) ([]ShowcaseStore, error) {
 	if limit <= 0 || limit > 24 {
 		limit = 12
@@ -659,12 +659,6 @@ func (r *StoreRepo) ListShowcaseStores(ctx context.Context, limit int) ([]Showca
 		WHERE s.showcase_opted_out = false
 		  AND u.banned_at IS NULL
 		  AND EXISTS (
-		        SELECT 1 FROM orders o
-		        WHERE o.store_id = s.id
-		          AND o.payment_status = 'paid'
-		          AND o.status <> 'cancelled'
-		      )
-		  AND EXISTS (
 		        SELECT 1 FROM products p
 		        WHERE p.store_id = s.id AND p.status = 'active'
 		      )
@@ -674,6 +668,7 @@ func (r *StoreRepo) ListShowcaseStores(ctx context.Context, limit int) ([]Showca
 		      AND o.payment_status = 'paid'
 		      AND o.status <> 'cancelled'
 		) DESC,
+		    product_count DESC,
 		    s.created_at ASC
 		LIMIT $1
 	`, limit)
