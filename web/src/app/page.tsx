@@ -114,7 +114,7 @@ export default async function Home() {
     getMe(),
     publicServerApi<{ plans: PublicPlan[] }>("/api/v1/plans"),
     publicServerApi<{ stores: ShowcaseStore[] }>(
-      "/api/v1/storefront/showcase?limit=4",
+      "/api/v1/storefront/showcase?limit=8",
     ),
   ]);
   const plans = plansRes?.plans?.length ? plansRes.plans : fallbackPlans;
@@ -137,7 +137,7 @@ export default async function Home() {
         {/* Real stores, not testimonials: every card links to a live
             storefront the visitor can check. See PRODUCT.md on why the old
             invented statistics and quotes are gone. */}
-        <StoreShowcase stores={showcase} />
+        <StoreShowcase stores={showcase} signedIn={!!me} />
         <Highlights />
         <FeatureExplorer />
         {/* The "Segera hadir" mobile-app section is hidden until the app

@@ -23,9 +23,10 @@ export type ShowcaseStore = {
  * testimonial names the page used to carry (see PRODUCT.md).
  *
  * Renders nothing when the list is empty: a proof section with no proof is
- * worse than no section.
+ * worse than no section. Two rows (up to 8 stores), then an invitation to
+ * open a store — a signed-in seller gets a way back to their dashboard.
  */
-export function StoreShowcase({ stores }: { stores: ShowcaseStore[] }) {
+export function StoreShowcase({ stores, signedIn = false }: { stores: ShowcaseStore[]; signedIn?: boolean }) {
   if (stores.length === 0) return null;
 
   return (
@@ -38,8 +39,10 @@ export function StoreShowcase({ stores }: { stores: ShowcaseStore[] }) {
           </h2>
         </div>
 
-        <ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {stores.slice(0, 4).map((s) => (
+        {/* Two columns even on a phone: eight stacked full-width cards made a
+            very long scroll before the rest of the page. */}
+        <ul className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
+          {stores.slice(0, 8).map((s) => (
             <li key={s.slug}>
               <Link
                 href={`/${s.slug}`}
@@ -102,6 +105,40 @@ export function StoreShowcase({ stores }: { stores: ShowcaseStore[] }) {
           ))}
         </ul>
 
+        <div className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-dashed border-brand-300 bg-brand-50/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          {signedIn ? (
+            <>
+              <p className="text-sm text-neutral-700">
+                Tokomu bisa ikut tampil di sini — cukup punya minimal satu produk aktif.
+              </p>
+              <Link
+                href="/dashboard"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700"
+              >
+                Ke Dasbor
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="font-display text-base font-bold text-neutral-900">
+                  Tokomu berikutnya di sini
+                </p>
+                <p className="mt-0.5 text-sm text-neutral-600">
+                  Buka toko gratis, upload produk pertamamu, dan tokomu ikut tampil bersama mereka.
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700"
+              >
+                Buka Toko Gratis
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </>
+          )}
+        </div>
       </Container>
     </section>
   );
