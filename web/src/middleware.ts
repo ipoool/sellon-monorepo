@@ -166,8 +166,25 @@ export async function middleware(request: NextRequest) {
     return notFoundOnSellerDomain();
   }
 
-  // Defensive: never double-prefix (e.g. a store whose slug is "cart"), and
-  // the store's own /{slug}/… links already resolve without a rewrite.
+  // The storefront's own links are written as /{slug}/… so they work on
+  // sellon.id. On the seller's domain that put the store's username in the
+  // address bar (toko.com/kortingid). Redirect to the clean path instead;
+  // the rewrite below serves it. Skipped when the path is itself a storefront
+  // path (a store whose slug is "cart" or "p"), where stripping would land
+  // on a different page, and for anything but a page load.
+  if (
+    isOwnStorePath(pathname, slug) &&
+    !isStorefrontPath(pathname) &&
+    (request.method === "GET" || request.method === "HEAD")
+  ) {
+    // Built from the public Host and forwarded proto, not nextUrl: behind
+    // the proxy nextUrl can carry the container's own origin.
+    const proto = (request.headers.get("x-forwarded-proto") ?? "https").split(",")[0].trim();
+    const target = `${proto}://${rawHost}${pathname.slice(slug.length + 1) || "/"}${request.nextUrl.search}`;
+    return NextResponse.redirect(target, 308);
+  }
+
+  // Defensive: never double-prefix (e.g. a store whose slug is "cart").
   if (isOwnStorePath(pathname, slug)) {
     return NextResponse.next();
   }
