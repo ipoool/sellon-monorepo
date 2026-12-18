@@ -30,6 +30,9 @@ export type Store = {
   notification_whatsapp_number?: string;
   instagram: string;
   tiktok: string;
+  /** "@handle"; absent on responses from before the field existed. */
+  threads?: string;
+  x?: string;
   open_hours: OpenHours;
   is_open: boolean;
   shipping_origin_city?: string;

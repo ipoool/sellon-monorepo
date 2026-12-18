@@ -75,6 +75,8 @@ export function TokoForm({ initial }: { initial: Store | null }) {
       notification_whatsapp_number: initial?.notification_whatsapp_number ?? "",
       instagram: String(fd.get("instagram") ?? ""),
       tiktok: String(fd.get("tiktok") ?? ""),
+      threads: String(fd.get("threads") ?? ""),
+      x: String(fd.get("x") ?? ""),
       open_hours: openHours,
       is_open: fd.get("is_open") === "on",
     };
@@ -274,6 +276,25 @@ export function TokoForm({ initial }: { initial: Store | null }) {
               defaultValue={initial?.tiktok ?? ""}
               placeholder="@warungbusari"
             />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="threads">Threads</Label>
+            <Input
+              id="threads"
+              name="threads"
+              defaultValue={initial?.threads ?? ""}
+              placeholder="@warung_bu_sari"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="x">X (Twitter)</Label>
+            <Input
+              id="x"
+              name="x"
+              defaultValue={initial?.x ?? ""}
+              placeholder="@warungbusari"
+            />
+            <p className="text-xs text-neutral-500">Boleh tulis @username atau tempel link profil.</p>
           </div>
         </div>
       </Card>

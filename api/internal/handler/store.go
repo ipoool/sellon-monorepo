@@ -41,6 +41,8 @@ type storeDTO struct {
 	NotificationWhatsAppNumber string          `json:"notification_whatsapp_number"`
 	Instagram                  string          `json:"instagram"`
 	TikTok                     string          `json:"tiktok"`
+	Threads                    string          `json:"threads"`
+	X                          string          `json:"x"`
 	OpenHours                  json.RawMessage `json:"open_hours"`
 	IsOpen                     bool            `json:"is_open"`
 	ShippingOriginCity         string          `json:"shipping_origin_city"`
@@ -105,6 +107,7 @@ func toStoreDTO(s *repository.Store) storeDTO {
 		WhatsAppNumber:             s.WhatsAppNumber,
 		NotificationWhatsAppNumber: s.NotificationWhatsAppNumber,
 		Instagram:                  s.Instagram, TikTok: s.TikTok,
+		Threads: s.Threads, X: s.X,
 		OpenHours: openHours, IsOpen: s.IsOpen,
 		ShippingOriginCity:         s.ShippingOriginCity,
 		ShippingOriginCityID:       s.ShippingOriginCityID,
@@ -329,19 +332,23 @@ func (h *StoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateStoreReq struct {
-	Name                       string          `json:"name"`
-	Description                string          `json:"description"`
-	LogoURL                    string          `json:"logo_url"`
-	BannerURL                  string          `json:"banner_url"`
-	Tagline                    string          `json:"tagline"`
-	Category                   string          `json:"category"`
-	City                       string          `json:"city"`
-	WhatsAppNumber             string          `json:"whatsapp_number"`
-	NotificationWhatsAppNumber string          `json:"notification_whatsapp_number"`
-	Instagram                  string          `json:"instagram"`
-	TikTok                     string          `json:"tiktok"`
-	OpenHours                  json.RawMessage `json:"open_hours"`
-	IsOpen                     bool            `json:"is_open"`
+	Name                       string `json:"name"`
+	Description                string `json:"description"`
+	LogoURL                    string `json:"logo_url"`
+	BannerURL                  string `json:"banner_url"`
+	Tagline                    string `json:"tagline"`
+	Category                   string `json:"category"`
+	City                       string `json:"city"`
+	WhatsAppNumber             string `json:"whatsapp_number"`
+	NotificationWhatsAppNumber string `json:"notification_whatsapp_number"`
+	Instagram                  string `json:"instagram"`
+	TikTok                     string `json:"tiktok"`
+	// Pointers: other screens (WhatsApp settings, onboarding) PUT this same
+	// endpoint without these fields, and must not wipe them. nil = keep.
+	Threads   *string         `json:"threads"`
+	X         *string         `json:"x"`
+	OpenHours json.RawMessage `json:"open_hours"`
+	IsOpen    bool            `json:"is_open"`
 }
 
 // PUT /api/v1/store
@@ -367,6 +374,23 @@ func (h *StoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if len(req.OpenHours) > 0 {
 		openHours = []byte(req.OpenHours)
 	}
+	threads, x := existing.Threads, existing.X
+	if req.Threads != nil {
+		v, ok := normalizeSocialHandle(*req.Threads, threadsHandleRe, "threads.net/", "threads.com/")
+		if !ok {
+			response.Error(w, http.StatusBadRequest, "Username Threads tidak valid (huruf, angka, titik, garis bawah; maks 30)")
+			return
+		}
+		threads = v
+	}
+	if req.X != nil {
+		v, ok := normalizeSocialHandle(*req.X, xHandleRe, "x.com/", "twitter.com/")
+		if !ok {
+			response.Error(w, http.StatusBadRequest, "Username X tidak valid (huruf, angka, garis bawah; maks 15)")
+			return
+		}
+		x = v
+	}
 	store, err := h.stores.Update(r.Context(), existing.ID, repository.UpdateStoreInput{
 		Name: strings.TrimSpace(req.Name), Description: req.Description, LogoURL: req.LogoURL,
 		BannerURL: req.BannerURL, Tagline: strings.TrimSpace(req.Tagline),
@@ -375,6 +399,8 @@ func (h *StoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 		NotificationWhatsAppNumber: strings.TrimSpace(req.NotificationWhatsAppNumber),
 		Instagram:                  req.Instagram,
 		TikTok:                     req.TikTok,
+		Threads:                    threads,
+		X:                          x,
 		OpenHoursJSON:              openHours,
 		IsOpen:                     req.IsOpen,
 	})
@@ -745,4 +771,45 @@ func sanitizeSlug(s string) string {
 		s = s[:60]
 	}
 	return s
+}
+
+var (
+	threadsHandleRe = regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`)
+	xHandleRe       = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
+)
+
+// normalizeSocialHandle turns what a seller types — "@toko", "toko", or a
+// pasted profile link — into "@toko". Empty stays empty (field cleared).
+// The handle ends up in a public link, so it is held to the platform's own
+// username alphabet rather than passed through.
+func normalizeSocialHandle(raw string, re *regexp.Regexp, hosts ...string) (string, bool) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", true
+	}
+	for _, pfx := range []string{"https://", "http://", "www."} {
+		if strings.HasPrefix(strings.ToLower(v), pfx) {
+			v = v[len(pfx):]
+		}
+	}
+	fromHost := false
+	for _, h := range hosts {
+		if strings.HasPrefix(strings.ToLower(v), h) {
+			v = v[len(h):]
+			fromHost = true
+			break
+		}
+	}
+	// A link to some other site is not a handle on this platform.
+	if !fromHost && strings.Contains(v, "/") {
+		return "", false
+	}
+	if i := strings.IndexAny(v, "/?#"); i >= 0 {
+		v = v[:i]
+	}
+	v = strings.TrimPrefix(v, "@")
+	if !re.MatchString(v) {
+		return "", false
+	}
+	return "@" + v, true
 }

@@ -26,6 +26,8 @@ type Store struct {
 	NotificationWhatsAppNumber string
 	Instagram                  string
 	TikTok                     string
+	Threads                    string // "@handle", "" when unset
+	X                          string // "@handle", "" when unset
 	OpenHours                  []byte // raw JSONB
 	IsOpen                     bool
 	ShippingOriginCity         string
@@ -93,7 +95,7 @@ var (
 )
 
 const storeColumns = `id, owner_id, slug, name, description, logo_url, banner_url, tagline,
-	category, city, whatsapp_number, notification_whatsapp_number, instagram, tiktok, open_hours, is_open,
+	category, city, whatsapp_number, notification_whatsapp_number, instagram, tiktok, threads, x_handle, open_hours, is_open,
 	shipping_origin_city, shipping_origin_city_id, shipping_origin_city_name,
 	enabled_couriers, free_shipping_threshold_cents,
 	theme_hue, product_layout, show_hours_public, show_social_public, footer_text,
@@ -110,7 +112,7 @@ const storeColumns = `id, owner_id, slug, name, description, logo_url, banner_ur
 // Same column list but qualified with the `s.` alias, used in joins.
 const qualifiedStoreColumns = `s.id, s.owner_id, s.slug, s.name, s.description,
 	s.logo_url, s.banner_url, s.tagline, s.category, s.city,
-	s.whatsapp_number, s.notification_whatsapp_number, s.instagram, s.tiktok, s.open_hours, s.is_open,
+	s.whatsapp_number, s.notification_whatsapp_number, s.instagram, s.tiktok, s.threads, s.x_handle, s.open_hours, s.is_open,
 	s.shipping_origin_city, s.shipping_origin_city_id, s.shipping_origin_city_name,
 	s.enabled_couriers, s.free_shipping_threshold_cents,
 	s.theme_hue, s.product_layout, s.show_hours_public, s.show_social_public, s.footer_text,
@@ -129,7 +131,7 @@ func scanStore(row pgx.Row, s *Store) error {
 		&s.ID, &s.OwnerID, &s.Slug, &s.Name, &s.Description, &s.LogoURL,
 		&s.BannerURL, &s.Tagline,
 		&s.Category, &s.City, &s.WhatsAppNumber, &s.NotificationWhatsAppNumber,
-		&s.Instagram, &s.TikTok,
+		&s.Instagram, &s.TikTok, &s.Threads, &s.X,
 		&s.OpenHours, &s.IsOpen,
 		&s.ShippingOriginCity, &s.ShippingOriginCityID, &s.ShippingOriginCityName,
 		&s.EnabledCouriers, &s.FreeShippingThresholdCents,
@@ -367,6 +369,8 @@ type UpdateStoreInput struct {
 	NotificationWhatsAppNumber string
 	Instagram                  string
 	TikTok                     string
+	Threads                    string // "@handle", "" when unset
+	X                          string // "@handle", "" when unset
 	OpenHoursJSON              []byte // raw JSON; nil = don't update
 	IsOpen                     bool
 }
@@ -594,6 +598,7 @@ func (r *StoreRepo) Update(ctx context.Context, id uuid.UUID, in UpdateStoreInpu
 		    instagram = $11, tiktok = $12,
 		    open_hours = COALESCE($13::jsonb, open_hours),
 		    is_open = $14,
+		    threads = $15, x_handle = $16,
 		    updated_at = now()
 		WHERE id = $1
 		RETURNING ` + storeColumns
@@ -605,6 +610,7 @@ func (r *StoreRepo) Update(ctx context.Context, id uuid.UUID, in UpdateStoreInpu
 		in.WhatsAppNumber, in.NotificationWhatsAppNumber,
 		in.Instagram, in.TikTok,
 		in.OpenHoursJSON, in.IsOpen,
+		in.Threads, in.X,
 	), &s); err != nil {
 		return nil, err
 	}

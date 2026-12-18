@@ -1,0 +1,3 @@
+ALTER TABLE stores
+    DROP COLUMN IF EXISTS x_handle,
+    DROP COLUMN IF EXISTS threads;

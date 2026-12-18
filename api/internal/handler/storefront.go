@@ -168,6 +168,8 @@ type publicStoreDTO struct {
 	WhatsAppNumber   string          `json:"whatsapp_number"`
 	Instagram        string          `json:"instagram"`
 	TikTok           string          `json:"tiktok"`
+	Threads          string          `json:"threads"`
+	X                string          `json:"x"`
 	OpenHours        json.RawMessage `json:"open_hours"`
 	IsOpen           bool            `json:"is_open"`
 	ThemeHue         int             `json:"theme_hue"`
@@ -265,6 +267,7 @@ func toPublicStore(s *repository.Store) publicStoreDTO {
 		LogoURL: s.LogoURL, BannerURL: s.BannerURL, Tagline: s.Tagline,
 		Category: s.Category, City: s.City,
 		WhatsAppNumber: s.WhatsAppNumber, Instagram: s.Instagram, TikTok: s.TikTok,
+		Threads: s.Threads, X: s.X,
 		OpenHours: openHours, IsOpen: s.IsOpen,
 		ThemeHue:         s.ThemeHue,
 		ProductLayout:    s.ProductLayout,

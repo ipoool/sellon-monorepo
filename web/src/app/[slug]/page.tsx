@@ -41,6 +41,8 @@ type StorefrontStore = {
   whatsapp_number: string;
   instagram: string;
   tiktok: string;
+  threads?: string;
+  x?: string;
   open_hours: OpenHours;
   is_open: boolean;
   accepting_orders?: boolean;
@@ -316,6 +318,28 @@ export default async function StorefrontPage({
                   >
                     <ExternalLink className="size-3.5" aria-hidden />
                     TikTok {store.tiktok}
+                  </a>
+                )}
+                {showSocial && store.threads && (
+                  <a
+                    href={`https://www.threads.net/@${store.threads.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-neutral-700 hover:text-neutral-900"
+                  >
+                    <ExternalLink className="size-3.5" aria-hidden />
+                    Threads {store.threads}
+                  </a>
+                )}
+                {showSocial && store.x && (
+                  <a
+                    href={`https://x.com/${store.x.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-neutral-700 hover:text-neutral-900"
+                  >
+                    <ExternalLink className="size-3.5" aria-hidden />
+                    X {store.x}
                   </a>
                 )}
               </div>
