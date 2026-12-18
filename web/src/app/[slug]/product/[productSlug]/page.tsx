@@ -7,6 +7,8 @@ import { ArrowLeft, Package, ChevronRight } from "lucide-react";
 import { Container } from "@/components/layout/container";
 import { Badge } from "@/components/ui/badge";
 import { AddToCartPanel } from "@/components/storefront/add-to-cart-panel";
+import { PdfPreviewButton } from "@/components/storefront/pdf-preview-dialog";
+import { ProductDescription } from "@/components/storefront/product-description";
 import { MetaViewContent } from "@/components/storefront/meta-view-content";
 import { BuyerShareButton } from "@/components/storefront/buyer-share-button";
 import { ProductPhotoGallery } from "@/components/storefront/product-photo-gallery";
@@ -44,6 +46,10 @@ type Product = {
   // track_stock=true → `stock` is a finite quantity to enforce (physical always;
   // capped non-physical → `stock` is the remaining quota). false → unlimited.
   track_stock?: boolean;
+  // Pages-only PDF the seller lets buyers read before paying (digital).
+  preview_pdf_url?: string;
+  preview_pages?: number;
+  preview_total_pages?: number;
 };
 
 type StorefrontVariant = {
@@ -176,9 +182,13 @@ export default async function ProductDetailPage({
 
       <main className="py-6 pb-24 lg:py-10 lg:pb-10">
         <Container>
-          <div className="grid gap-8 pb-10 lg:grid-cols-12 lg:pb-16">
+          {/* Desktop: photos + description on the left, and the buy column
+              on the right, sticky — a long description no longer pushes the
+              buy button off screen. Phone (DOM order): photos, buy,
+              description. */}
+          <div className="grid gap-6 pb-10 lg:grid-cols-12 lg:gap-8 lg:pb-16">
             {/* Photos */}
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 lg:row-start-1">
               <ProductPhotoGallery
                 photoUrls={product.photo_urls}
                 productName={product.name}
@@ -186,7 +196,8 @@ export default async function ProductDetailPage({
             </div>
 
             {/* Detail + checkout */}
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1">
+              <div className="lg:sticky lg:top-6">
               <div className="rounded-xl border border-neutral-200 bg-white p-6 shadow-card">
                 <h1 className="font-display text-2xl font-semibold tracking-tight text-neutral-900">
                   {product.name}
@@ -230,16 +241,18 @@ export default async function ProductDetailPage({
                   />
                 </div>
 
-                {product.description && (
-                  <div className="mt-5 border-t border-neutral-200 pt-5">
-                    <h2 className="text-sm font-semibold text-neutral-900">
-                      Deskripsi
-                    </h2>
-                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-neutral-700">
-                      {product.description}
-                    </p>
+                {product.preview_pdf_url && (
+                  <div className="mt-5">
+                    <PdfPreviewButton
+                      url={product.preview_pdf_url}
+                      title={product.name}
+                      pages={product.preview_pages ?? 1}
+                      totalPages={product.preview_total_pages ?? product.preview_pages ?? 1}
+                      className="w-full sm:w-auto"
+                    />
                   </div>
                 )}
+
               </div>
 
               <div className="mt-5">
@@ -265,7 +278,15 @@ export default async function ProductDetailPage({
                   acceptingOrdersReason={store.accepting_orders_reason ?? ""}
                 />
               </div>
+              </div>
             </div>
+
+            {product.description && (
+              <section className="rounded-xl border border-neutral-200 bg-white p-6 shadow-card lg:col-span-7 lg:row-start-2">
+                <h2 className="font-display text-lg font-semibold text-neutral-900">Deskripsi</h2>
+                <ProductDescription text={product.description} className="mt-3" />
+              </section>
+            )}
           </div>
         </Container>
 
