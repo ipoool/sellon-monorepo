@@ -39,6 +39,8 @@ type OrderHandler struct {
 	shipRates *repository.ShippingRateRepo
 	webOrigin string
 	logger    *slog.Logger
+	// salesPages is optional; set via WithSalesPages.
+	salesPages *repository.SalesPageRepo
 }
 
 func NewOrderHandler(
@@ -129,6 +131,12 @@ func optionSnapsToDTO(snaps []repository.OptionSnapshot) []map[string]any {
 	return out
 }
 
+type orderSalesPageDTO struct {
+	ID    string `json:"id"`
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+}
+
 type orderDetailDTO struct {
 	ID                    string `json:"id"`
 	OrderNumber           string `json:"order_number"`
@@ -176,6 +184,11 @@ type orderDetailDTO struct {
 	UpdatedAt          string            `json:"updated_at"`
 	Items              []orderItemDTO    `json:"items"`
 	CustomFields       json.RawMessage   `json:"custom_fields,omitempty"`
+	// SalesPage is the Halaman Jualan the order was placed from, and
+	// Attribution the ad campaign behind it (utm_* only — the device
+	// identifiers kept for Meta are not the seller's to read here).
+	SalesPage   *orderSalesPageDTO `json:"sales_page,omitempty"`
+	Attribution map[string]string  `json:"attribution,omitempty"`
 }
 
 func formatTime(t interface{ Format(string) string }) string {
@@ -374,7 +387,37 @@ func (h *OrderHandler) Get(w http.ResponseWriter, r *http.Request) {
 			orderDTO.Payments = orderPaymentsToDTO(pays)
 		}
 	}
+	h.attachSalesPage(r, store.ID, o.ID, &orderDTO)
 	response.JSON(w, http.StatusOK, map[string]any{"order": orderDTO})
+}
+
+// WithSalesPages lets the order detail show the Halaman Jualan an order came
+// from.
+func (h *OrderHandler) WithSalesPages(pages *repository.SalesPageRepo) *OrderHandler {
+	h.salesPages = pages
+	return h
+}
+
+func (h *OrderHandler) attachSalesPage(r *http.Request, storeID, orderID uuid.UUID, dto *orderDetailDTO) {
+	if h.salesPages == nil {
+		return
+	}
+	sp, err := h.salesPages.ForOrder(r.Context(), storeID, orderID)
+	if err != nil {
+		return
+	}
+	if sp.PageID != nil && sp.PageSlug != "" {
+		dto.SalesPage = &orderSalesPageDTO{ID: sp.PageID.String(), Slug: sp.PageSlug, Title: sp.PageTitle}
+	}
+	shown := map[string]string{}
+	for _, k := range append(append([]string{}, attrCampaignKeys...), "landing_url") {
+		if v := sp.Attribution[k]; v != "" {
+			shown[k] = v
+		}
+	}
+	if len(shown) > 0 {
+		dto.Attribution = shown
+	}
 }
 
 func orderDetailToDTO(o *repository.Order, items []orderItemDTO) orderDetailDTO {

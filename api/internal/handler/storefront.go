@@ -58,6 +58,9 @@ type StorefrontHandler struct {
 	// show an accurate "bayar sebelum …" deadline. 0 = expiry disabled.
 	orderExpiryHours int
 	logger           *slog.Logger
+	// salesPages attributes checkout orders to a Halaman Jualan; set via
+	// WithSalesPages.
+	salesPages *repository.SalesPageRepo
 }
 
 func NewStorefrontHandler(
@@ -707,6 +710,11 @@ type createOrderReq struct {
 	Items           []orderItemReq `json:"items"`
 	// CustomFields: seller-configured field values keyed by field key.
 	CustomFields map[string]any `json:"custom_fields"`
+	// SalesPageID: the Halaman Jualan this checkout ran on, if any.
+	SalesPageID string `json:"sales_page_id"`
+	// Attribution: utm_*, click ids and Meta browser cookies captured on the
+	// landing page. Filtered by buildAttribution.
+	Attribution map[string]string `json:"attribution"`
 }
 
 // checkoutConfig mirrors stores.checkout_config for server-side validation.
@@ -1192,6 +1200,8 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 		TaxInclusive:    store.TaxInclusive,
 		IdempotencyKey:  req.IdempotencyKey,
 		TrackingConsent: req.TrackingConsent,
+		SalesPageID:     h.resolveSalesPage(r.Context(), store.ID, req.SalesPageID),
+		Attribution:     buildAttribution(r, req.Attribution, req.TrackingConsent),
 	})
 	if err != nil {
 		// Concurrency: another buyer just bought the last unit between our
@@ -1612,6 +1622,9 @@ func (h *StorefrontHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 			"slug": store.Slug, "name": store.Name,
 			"whatsapp_number": store.WhatsAppNumber,
 		},
+		// The Halaman Jualan's own trackers, so the order page can report
+		// the purchase to the same TikTok / GA4 / GTM the page loaded.
+		"sales_page_trackers": h.orderPageTrackers(r.Context(), store, order.ID),
 		"order": map[string]any{
 			"id":                 order.ID.String(),
 			"order_number":       order.OrderNumber,

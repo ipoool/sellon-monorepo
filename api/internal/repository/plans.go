@@ -24,6 +24,7 @@ type Plan struct {
 	StaffLimit        int
 	OrderMonthlyLimit int
 	PromoLimit        int
+	SalesPageLimit    int
 	// Marketing metadata yang dipakai di landing page pricing card +
 	// signup flow. Admin bisa edit via /platform/plans.
 	Description        string
@@ -46,6 +47,7 @@ func NewPlanRepo(pool *pgxpool.Pool) *PlanRepo {
 const planCols = `tier, name, monthly_price_cents, yearly_price_cents,
 	currency, sort_order,
 	product_limit, staff_limit, order_monthly_limit, promo_limit,
+	sales_page_limit,
 	description, features, cta_label, period_monthly_label,
 	period_yearly_label, highlighted,
 	updated_at`
@@ -57,6 +59,7 @@ func scanPlan(row pgx.Row) (*Plan, error) {
 		&p.Tier, &p.Name, &p.MonthlyPriceCents, &p.YearlyPriceCents,
 		&p.Currency, &p.SortOrder,
 		&p.ProductLimit, &p.StaffLimit, &p.OrderMonthlyLimit, &p.PromoLimit,
+		&p.SalesPageLimit,
 		&p.Description, &featuresJSON, &p.CTALabel,
 		&p.PeriodMonthlyLabel, &p.PeriodYearlyLabel, &p.Highlighted,
 		&p.UpdatedAt,
@@ -113,6 +116,7 @@ type UpdatePlanInput struct {
 	StaffLimit         int
 	OrderMonthlyLimit  int
 	PromoLimit         int
+	SalesPageLimit     int
 	Description        string
 	Features           []string
 	CTALabel           string
@@ -150,6 +154,7 @@ func (r *PlanRepo) Update(ctx context.Context, tier string, in UpdatePlanInput) 
 		    period_monthly_label = $12,
 		    period_yearly_label = $13,
 		    highlighted = $14,
+		    sales_page_limit = $15,
 		    updated_at = now()
 		WHERE tier = $1
 		RETURNING `+planCols,
@@ -157,6 +162,7 @@ func (r *PlanRepo) Update(ctx context.Context, tier string, in UpdatePlanInput) 
 		in.ProductLimit, in.StaffLimit, in.OrderMonthlyLimit, in.PromoLimit,
 		in.Description, string(featuresJSON), in.CTALabel,
 		in.PeriodMonthlyLabel, in.PeriodYearlyLabel, in.Highlighted,
+		in.SalesPageLimit,
 	)
 	p, err := scanPlan(row)
 	if errors.Is(err, pgx.ErrNoRows) {

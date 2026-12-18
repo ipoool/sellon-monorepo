@@ -16,6 +16,7 @@ const (
 	Loyalty         Feature = "loyalty"
 	MetaIntegration Feature = "meta_integration"
 	CustomShipping  Feature = "custom_shipping"
+	SalesPages      Feature = "sales_pages"
 )
 
 // Addon is a purchasable bundle of features, sold on top of Pro.
@@ -68,16 +69,21 @@ var addonOf = func() map[Feature]Addon {
 //
 // CustomShipping joins them for the same reason: seller-defined ongkir is
 // storefront configuration, not a cashier or membership concern.
+//
+// SalesPages (Halaman Jualan) is the destination of a seller's paid ads and
+// sits beside MetaIntegration, which it depends on for conversion tracking.
+// How MANY pages a tier holds is a separate quota (sales_page_limit).
 var proOnly = map[Feature]bool{
 	MetaIntegration: true,
 	CheckoutFields:  true,
 	CustomShipping:  true,
+	SalesPages:      true,
 }
 
 // gatedOrder is the stable iteration order for Granted.
 var gatedOrder = []Feature{
 	POS, AIAnalytics, Printer, CheckoutFields, TableQR,
-	Membership, Loyalty, MetaIntegration, CustomShipping,
+	Membership, Loyalty, MetaIntegration, CustomShipping, SalesPages,
 }
 
 // AddonFeatures returns what an add-on contains, for display.

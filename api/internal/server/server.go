@@ -148,6 +148,13 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 		broker, rajaOngkir, mailer, twilioClient,
 		storageClient, auditLogger, publicWebURL, cfg.OrderExpiryHours, logger,
 	)
+	// Halaman Jualan. The storefront checkout, the seller order detail and
+	// the CAPI notifier each read the page an order came from.
+	salesPageRepo := repository.NewSalesPageRepo(pool)
+	salesPageHandler := handler.NewSalesPageHandler(salesPageRepo, stores, subscriptions, addonRepo, auditLogger, logger)
+	storefrontHandler.WithSalesPages(salesPageRepo)
+	orderHandler.WithSalesPages(salesPageRepo)
+	metaNotifier.WithSalesPages(salesPageRepo)
 	orderStreamHandler := handler.NewOrderStreamHandler(stores, broker, logger)
 	citiesHandler := handler.NewCitiesHandler(rajaOngkir, logger)
 	shippingRateHandler := handler.NewShippingRateHandler(shippingRateRepo, stores, auditLogger, logger)
@@ -207,6 +214,9 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 	limitAuth := middleware.RateLimit(15, time.Minute)
 	limitOTP := middleware.RateLimit(20, time.Minute)
 	limitCheckout := middleware.RateLimit(30, time.Minute)
+	// Sales-page funnel counters: one view per session plus a few clicks,
+	// so this only has to stop a script from inflating a seller's stats.
+	limitPageEvent := middleware.RateLimit(60, time.Minute)
 	// Keyed by booth, not IP: several PhotoBoost units in one mall share a
 	// NAT, and the status poll runs every few seconds.
 	limitBoothPoll := middleware.RateLimitKeyed(240, time.Minute, middleware.BoothKey)
@@ -310,6 +320,9 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 			// Meta catalog feed (Facebook Commerce Manager crawls this).
 			r.Get("/meta-feed.xml", storefrontHandler.MetaFeed)
 			r.Get("/products/{productSlug}", storefrontHandler.GetProduct)
+			// Halaman Jualan (published pages only) + its funnel counters.
+			r.Get("/pages/{pageSlug}", salesPageHandler.PublicGet)
+			r.With(limitPageEvent).Post("/pages/{pageSlug}/events", salesPageHandler.PublicEvent)
 			r.With(limitCheckout).Post("/orders", storefrontHandler.CreateOrder)
 			r.With(limitCheckout).Get("/orders/{number}", storefrontHandler.GetOrder)
 			r.With(limitCheckout).Post("/orders/{number}/payment-link", storefrontHandler.GeneratePaymentLink)
@@ -364,6 +377,21 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 				}
 
 				r.Get("/dashboard/stats", dashHandler.Stats)
+
+				// Halaman Jualan — Pro and up; the per-tier page quota is
+				// checked on create/duplicate.
+				r.Route("/sales-pages", func(r chi.Router) {
+					r.Use(feat(feature.SalesPages))
+					r.Get("/", salesPageHandler.List)
+					r.Post("/", salesPageHandler.Create)
+					r.Get("/{id}", salesPageHandler.Get)
+					r.Put("/{id}", salesPageHandler.Update)
+					r.Delete("/{id}", salesPageHandler.Delete)
+					r.Post("/{id}/publish", salesPageHandler.Publish)
+					r.Post("/{id}/unpublish", salesPageHandler.Unpublish)
+					r.Post("/{id}/duplicate", salesPageHandler.Duplicate)
+					r.Get("/{id}/stats", salesPageHandler.Stats)
+				})
 
 				// Seller-defined ongkir. Pro and up — the storefront quote
 				// re-checks the plan itself, so a lapsed store stops

@@ -25,6 +25,16 @@ type Notifier struct {
 	client    *Client
 	webOrigin string
 	logger    *slog.Logger
+	// salesPages supplies the ad-click data captured at checkout (fbp/fbc,
+	// IP, user agent, landing URL). Optional; set via WithSalesPages.
+	salesPages *repository.SalesPageRepo
+}
+
+// WithSalesPages enables richer Purchase matching for orders that carry
+// checkout attribution.
+func (n *Notifier) WithSalesPages(pages *repository.SalesPageRepo) *Notifier {
+	n.salesPages = pages
+	return n
 }
 
 func NewNotifier(stores *repository.StoreRepo, orders *repository.OrderRepo, subs *repository.SubscriptionRepo, enc *auth.AESEncryptor, client *Client, webOrigin string, logger *slog.Logger) *Notifier {
@@ -113,6 +123,21 @@ func (n *Notifier) OnPaymentPaid(ctx context.Context, storeID, orderID uuid.UUID
 		eventURL = n.webOrigin + "/" + store.Slug + "/order/" + order.OrderNumber
 	}
 
+	// Checkout attribution, when present, carries the browser identifiers
+	// Meta matches on (_fbp/_fbc, IP, user agent) — captured only when the
+	// buyer accepted tracking, see handler.buildAttribution. Without them the
+	// event matches on hashed email/phone alone.
+	var fbp, fbc, ip, ua string
+	if n.salesPages != nil {
+		if sp, aerr := n.salesPages.ForOrder(ctx, storeID, orderID); aerr == nil {
+			fbp, fbc = sp.Attribution["fbp"], sp.Attribution["fbc"]
+			ip, ua = sp.Attribution["client_ip"], sp.Attribution["user_agent"]
+			if lu := sp.Attribution["landing_url"]; lu != "" {
+				eventURL = lu
+			}
+		}
+	}
+
 	if err := n.client.SendPurchase(ctx, PurchaseEvent{
 		PixelID:        store.MetaPixelID,
 		AccessToken:    string(tokenBytes),
@@ -122,6 +147,10 @@ func (n *Notifier) OnPaymentPaid(ctx context.Context, storeID, orderID uuid.UUID
 		EventSourceURL: eventURL,
 		Email:          order.CustomerEmail,
 		Phone:          order.CustomerWhatsApp,
+		FBP:            fbp,
+		FBC:            fbc,
+		ClientIP:       ip,
+		UserAgent:      ua,
 		Currency:       "IDR",
 		Value:          float64(order.TotalCents) / 100,
 		Contents:       contents,

@@ -27,6 +27,7 @@ type Subscription struct {
 	StaffLimit        int
 	OrderMonthlyLimit int
 	PromoLimit        int
+	SalesPageLimit    int
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -85,7 +86,7 @@ func (r *SubscriptionRepo) logAccrualSkipped(invoiceID uuid.UUID, err error) {
 const subscriptionCols = `id, store_id, plan, status, current_period_start,
 	current_period_end, cancelled_at,
 	product_limit, staff_limit, order_monthly_limit, promo_limit,
-	created_at, updated_at`
+	sales_page_limit, created_at, updated_at`
 
 func scanSubscription(row pgx.Row) (*Subscription, error) {
 	var s Subscription
@@ -93,14 +94,14 @@ func scanSubscription(row pgx.Row) (*Subscription, error) {
 		&s.ID, &s.StoreID, &s.Plan, &s.Status,
 		&s.CurrentPeriodStart, &s.CurrentPeriodEnd, &s.CancelledAt,
 		&s.ProductLimit, &s.StaffLimit, &s.OrderMonthlyLimit, &s.PromoLimit,
-		&s.CreatedAt, &s.UpdatedAt,
+		&s.SalesPageLimit, &s.CreatedAt, &s.UpdatedAt,
 	); err != nil {
 		return nil, err
 	}
 	return &s, nil
 }
 
-// snapshotLimitsSQL is a reusable fragment that re-snapshots the four
+// snapshotLimitsSQL is a reusable fragment that re-snapshots the
 // limit columns from `plans` ONLY when the subscription's plan column
 // is changing this update. Same-plan renewal keeps the existing
 // snapshot intact (decision 2026-05-10).
@@ -124,7 +125,10 @@ func snapshotLimitsSQL(newPlanParam string) string {
 	                         ELSE order_monthly_limit END,
 	    promo_limit = CASE WHEN plan IS DISTINCT FROM ` + newPlanParam + `
 	                         THEN COALESCE((SELECT promo_limit FROM plans WHERE tier = ` + newPlanParam + `), promo_limit)
-	                         ELSE promo_limit END`
+	                         ELSE promo_limit END,
+	    sales_page_limit = CASE WHEN plan IS DISTINCT FROM ` + newPlanParam + `
+	                         THEN COALESCE((SELECT sales_page_limit FROM plans WHERE tier = ` + newPlanParam + `), sales_page_limit)
+	                         ELSE sales_page_limit END`
 	return tpl
 }
 
@@ -178,13 +182,14 @@ func (r *SubscriptionRepo) GetOrCreate(ctx context.Context, storeID uuid.UUID) (
 	row = r.pool.QueryRow(ctx, `
 		INSERT INTO subscriptions (
 		    store_id, plan, product_limit, staff_limit,
-		    order_monthly_limit, promo_limit
+		    order_monthly_limit, promo_limit, sales_page_limit
 		) VALUES (
 		    $1, 'free',
 		    COALESCE((SELECT product_limit       FROM plans WHERE tier = 'free'), -1),
 		    COALESCE((SELECT staff_limit         FROM plans WHERE tier = 'free'), -1),
 		    COALESCE((SELECT order_monthly_limit FROM plans WHERE tier = 'free'), -1),
-		    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1)
+		    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1),
+		    COALESCE((SELECT sales_page_limit    FROM plans WHERE tier = 'free'), -1)
 		)
 		RETURNING `+subscriptionCols, storeID)
 	return scanSubscription(row)
@@ -237,13 +242,14 @@ func (r *SubscriptionRepo) Upgrade(ctx context.Context, storeID uuid.UUID, plan 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO subscriptions (
 		    store_id, product_limit, staff_limit,
-		    order_monthly_limit, promo_limit
+		    order_monthly_limit, promo_limit, sales_page_limit
 		) VALUES (
 		    $1,
 		    COALESCE((SELECT product_limit       FROM plans WHERE tier = 'free'), -1),
 		    COALESCE((SELECT staff_limit         FROM plans WHERE tier = 'free'), -1),
 		    COALESCE((SELECT order_monthly_limit FROM plans WHERE tier = 'free'), -1),
-		    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1)
+		    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1),
+		    COALESCE((SELECT sales_page_limit    FROM plans WHERE tier = 'free'), -1)
 		)
 		ON CONFLICT (store_id) DO NOTHING`, storeID); err != nil {
 		return nil, err
@@ -830,13 +836,14 @@ func (r *SubscriptionRepo) AdminGrantSubscription(
 		err = tx.QueryRow(ctx, `
 			INSERT INTO subscriptions (
 			    store_id, product_limit, staff_limit,
-			    order_monthly_limit, promo_limit
+			    order_monthly_limit, promo_limit, sales_page_limit
 			) VALUES (
 			    $1,
 			    COALESCE((SELECT product_limit       FROM plans WHERE tier = 'free'), -1),
 			    COALESCE((SELECT staff_limit         FROM plans WHERE tier = 'free'), -1),
 			    COALESCE((SELECT order_monthly_limit FROM plans WHERE tier = 'free'), -1),
-			    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1)
+			    COALESCE((SELECT promo_limit         FROM plans WHERE tier = 'free'), -1),
+			    COALESCE((SELECT sales_page_limit    FROM plans WHERE tier = 'free'), -1)
 			) RETURNING id
 		`, storeID).Scan(&subID)
 	}

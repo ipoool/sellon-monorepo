@@ -35,6 +35,7 @@ type planDTO struct {
 	StaffLimit         int      `json:"staff_limit"`
 	OrderMonthlyLimit  int      `json:"order_monthly_limit"`
 	PromoLimit         int      `json:"promo_limit"`
+	SalesPageLimit     int      `json:"sales_page_limit"`
 	Description        string   `json:"description"`
 	Features           []string `json:"features"`
 	CTALabel           string   `json:"cta_label"`
@@ -60,6 +61,7 @@ func toPlanDTO(p repository.Plan) planDTO {
 		StaffLimit:         p.StaffLimit,
 		OrderMonthlyLimit:  p.OrderMonthlyLimit,
 		PromoLimit:         p.PromoLimit,
+		SalesPageLimit:     p.SalesPageLimit,
 		Description:        p.Description,
 		Features:           features,
 		CTALabel:           p.CTALabel,
@@ -137,13 +139,16 @@ func (h *AdminPlansHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type updatePlanReq struct {
-	Name               string   `json:"name"`
-	MonthlyPriceCents  int64    `json:"monthly_price_cents"`
-	YearlyPriceCents   int64    `json:"yearly_price_cents"`
-	ProductLimit       int      `json:"product_limit"`
-	StaffLimit         int      `json:"staff_limit"`
-	OrderMonthlyLimit  int      `json:"order_monthly_limit"`
-	PromoLimit         int      `json:"promo_limit"`
+	Name              string `json:"name"`
+	MonthlyPriceCents int64  `json:"monthly_price_cents"`
+	YearlyPriceCents  int64  `json:"yearly_price_cents"`
+	ProductLimit      int    `json:"product_limit"`
+	StaffLimit        int    `json:"staff_limit"`
+	OrderMonthlyLimit int    `json:"order_monthly_limit"`
+	PromoLimit        int    `json:"promo_limit"`
+	// Pointer so an older editor that does not send the field keeps the
+	// stored quota instead of zeroing it.
+	SalesPageLimit     *int     `json:"sales_page_limit"`
 	Description        string   `json:"description"`
 	Features           []string `json:"features"`
 	CTALabel           string   `json:"cta_label"`
@@ -197,6 +202,11 @@ func (h *AdminPlansHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	salesPageLimit := before.SalesPageLimit
+	if req.SalesPageLimit != nil {
+		salesPageLimit = normalizeLimit(*req.SalesPageLimit)
+	}
+
 	updated, err := h.plans.Update(r.Context(), tier, repository.UpdatePlanInput{
 		Name:               req.Name,
 		MonthlyPriceCents:  req.MonthlyPriceCents,
@@ -205,6 +215,7 @@ func (h *AdminPlansHandler) Update(w http.ResponseWriter, r *http.Request) {
 		StaffLimit:         normalizeLimit(req.StaffLimit),
 		OrderMonthlyLimit:  normalizeLimit(req.OrderMonthlyLimit),
 		PromoLimit:         normalizeLimit(req.PromoLimit),
+		SalesPageLimit:     salesPageLimit,
 		Description:        strings.TrimSpace(req.Description),
 		Features:           trimmed,
 		CTALabel:           strings.TrimSpace(req.CTALabel),
@@ -244,6 +255,8 @@ func (h *AdminPlansHandler) logPlatformPlanUpdate(r *http.Request, tier string, 
 			"after_order_monthly_limit":   after.OrderMonthlyLimit,
 			"before_promo_limit":          before.PromoLimit,
 			"after_promo_limit":           after.PromoLimit,
+			"before_sales_page_limit":     before.SalesPageLimit,
+			"after_sales_page_limit":      after.SalesPageLimit,
 			"before_description":          before.Description,
 			"after_description":           after.Description,
 			"before_features":             before.Features,
