@@ -639,7 +639,9 @@ type ShowcaseStore struct {
 //
 // A live catalogue is the bar (decision 2026-12-18): an order is not
 // required, so a new seller who has stocked their shop appears too. Stores
-// that have sold come first — ordered by paid revenue, which keeps the list
+// with a logo fill the slots first (a card with only a placeholder icon
+// reads as an empty shop), and only leftover slots go to logo-less ones.
+// Within each group, stores that have sold come first — ordered by paid revenue, which keeps the list
 // stable and leads with sellers for whom the product demonstrably works —
 // then fuller catalogues, then the oldest.
 //
@@ -662,7 +664,8 @@ func (r *StoreRepo) ListShowcaseStores(ctx context.Context, limit int) ([]Showca
 		        SELECT 1 FROM products p
 		        WHERE p.store_id = s.id AND p.status = 'active'
 		      )
-		ORDER BY (
+		ORDER BY (s.logo_url <> '') DESC,
+		    (
 		    SELECT COALESCE(SUM(o.total_cents), 0) FROM orders o
 		    WHERE o.store_id = s.id
 		      AND o.payment_status = 'paid'

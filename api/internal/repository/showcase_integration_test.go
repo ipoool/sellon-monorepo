@@ -69,3 +69,42 @@ func TestShowcaseNeedsAProductNotAnOrder(t *testing.T) {
 		t.Errorf("a store with paid sales should rank above one without (sold=%d none=%d)", ps, pos[noOrders])
 	}
 }
+
+// Stores with a logo take the slots before stores without one, even when the
+// logo-less store has sold more.
+func TestShowcaseLogoStoresFirst(t *testing.T) {
+	pool := testPool(t)
+	defer pool.Close()
+	ctx := context.Background()
+	stores := repository.NewStoreRepo(pool)
+	orders := repository.NewOrderRepo(pool)
+
+	withLogo, _ := seedStoreProduct(t, pool)
+	if _, err := pool.Exec(ctx, `UPDATE stores SET logo_url = 'https://files.test/logo.png' WHERE id = $1`, withLogo); err != nil {
+		t.Fatal(err)
+	}
+	noLogoSold, product := seedStoreProduct(t, pool)
+	o, err := orders.Create(ctx, repository.CreateOrderInput{
+		StoreID: noLogoSold, CustomerName: "B", CustomerWA: "6281", PaymentMethod: "transfer",
+		Items: []repository.OrderItemInput{{ProductID: product, ProductName: "Ebook", UnitCents: 9000000, Quantity: 1, ProductType: "digital"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE orders SET payment_status = 'paid', paid_at = now() WHERE id = $1`, o.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := stores.ListShowcaseStores(ctx, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenNoLogo := false
+	for _, s := range list {
+		if s.LogoURL == "" {
+			seenNoLogo = true
+		} else if seenNoLogo {
+			t.Fatalf("store with a logo (%s) ranked after a store without one", s.Slug)
+		}
+	}
+}
