@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"html"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -793,39 +792,16 @@ func (h *AuthHandler) sendWelcomeEmail(user *repository.User) {
 		return
 	}
 	h.logger.Info("welcome email: dispatching", "user_id", user.ID, "email", to)
-	greeting := "Halo " + user.Name + "!"
-	if strings.TrimSpace(user.Name) == "" {
-		greeting = "Halo!"
-	}
-	intro := "Terima kasih sudah daftar di SellOn — platform jualan WhatsApp untuk UMKM Indonesia. " +
-		"Toko-mu sudah siap dibuat. Langkah berikutnya: lengkapi profil toko, " +
-		"tambah produk pertama, dan share link toko-mu ke pembeli."
-
-	dashURL := strings.TrimRight(h.webOrigin, "/") + "/dashboard"
-
-	text := greeting + "\n\n" + intro +
-		"\n\nMulai jualan: " + dashURL +
-		"\n\nKalau ada pertanyaan, balas saja email ini — kami siap bantu.\n\n— Tim SellOn"
-
-	body := `
-<h1 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#0f172a;">` + html.EscapeString(greeting) + `</h1>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155;">` + html.EscapeString(intro) + `</p>
-<p style="margin:0 0 8px;">
-  <a href="` + html.EscapeString(dashURL) + `" style="display:inline-block;background:#10b981;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;">Mulai Jualan</a>
-</p>
-<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#475569;">
-  Kalau ada pertanyaan, balas saja email ini — kami siap bantu.
-</p>
-<p style="margin:8px 0 0;font-size:12px;color:#64748b;">Atau buka link berikut di browser:<br>
-  <a href="` + html.EscapeString(dashURL) + `" style="color:#10b981;text-decoration:none;word-break:break-all;">` + html.EscapeString(dashURL) + `</a>
-</p>`
-
+	subject, text, htmlBody := email.RenderWelcome(email.WelcomeData{
+		Name:      user.Name,
+		WebOrigin: h.webOrigin,
+	})
 	h.mailer.Send(email.Message{
 		To:       to,
 		ToName:   user.Name,
-		Subject:  "Selamat datang di SellOn",
+		Subject:  subject,
 		Text:     text,
-		HTML:     email.WrapHTML(body),
+		HTML:     htmlBody,
 		Category: "welcome",
 		BCC:      []string{"halo@sellon.id"},
 	})
