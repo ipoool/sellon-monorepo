@@ -1,6 +1,7 @@
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Hero } from "@/components/home/hero";
+import { IntroVideo } from "@/components/home/intro-video";
 import { Pricing } from "@/components/home/pricing";
 import { StoreShowcase, type ShowcaseStore } from "@/components/home/store-showcase";
 import { Highlights } from "@/components/home/highlights";
@@ -134,6 +135,7 @@ export default async function Home() {
       <Header me={me} />
       <main>
         <Hero />
+        <IntroVideo />
         {/* Real stores, not testimonials: every card links to a live
             storefront the visitor can check. See PRODUCT.md on why the old
             invented statistics and quotes are gone. */}
