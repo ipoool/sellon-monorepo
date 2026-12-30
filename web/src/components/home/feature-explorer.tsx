@@ -6,6 +6,7 @@ import { ArrowRight, Check } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
 import { HOME_FEATURES } from "@/lib/home-features";
+import { ClickVideo } from "./click-video";
 import { FeatureArt } from "./feature-art";
 
 /**
@@ -133,10 +134,25 @@ export function FeatureExplorer() {
               </Link>
             </div>
 
-            <FeatureArt
-              name={feature.key}
-              className="mx-auto h-auto w-full max-w-[380px]"
-            />
+            {/* Portrait cut at every width: this column is too narrow for the
+                landscape one's text. The reserved height is the video's own,
+                so pressing play doesn't move the copy beside it. The key
+                drops the player, and its sound, when the tab changes. */}
+            <div className="grid items-center lg:min-h-[480px]">
+              <ClickVideo
+                key={feature.key}
+                label="Tonton video 30 detik"
+                about={feature.label}
+                pick={() => ({
+                  src: `/home/fitur/${feature.key}.mp4`,
+                  poster: "/home/fitur/poster.webp",
+                  frame: "aspect-[9/16] w-full max-w-[270px]",
+                })}
+                idleFrame="w-full max-w-[380px] pb-16"
+                idlePill="bottom-0"
+                idle={<FeatureArt name={feature.key} className="h-auto w-full" />}
+              />
+            </div>
           </div>
         </div>
       </Container>
