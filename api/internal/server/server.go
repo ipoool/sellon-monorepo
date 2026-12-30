@@ -153,6 +153,7 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 	salesPageRepo := repository.NewSalesPageRepo(pool)
 	salesPageHandler := handler.NewSalesPageHandler(salesPageRepo, stores, subscriptions, auditLogger, logger)
 	storefrontHandler.WithSalesPages(salesPageRepo)
+	storefrontHandler.WithShippingKey(cfg.JWTSecret)
 	orderHandler.WithSalesPages(salesPageRepo)
 	metaNotifier.WithSalesPages(salesPageRepo)
 	orderStreamHandler := handler.NewOrderStreamHandler(stores, broker, logger)
@@ -224,8 +225,8 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
-	// BEFORE RealIP: records the true TCP peer so the rate limiters key on
-	// something a client cannot forge. RealIP rewrites RemoteAddr from
+	// BEFORE RealIP: records the true TCP peer so the rate limiters can tell
+	// which forwarding headers to believe (see middleware.visitorKey). RealIP rewrites RemoteAddr from
 	// client-supplied headers, which would otherwise make every limit
 	// bypassable with one header.
 	r.Use(middleware.TrustedPeer)
@@ -370,6 +371,7 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 			// RequireSeller correctly allows access.
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.RequireSeller(users))
+				r.Use(middleware.EnforceStoreRole(memberships))
 
 				// feat gates a route (group) behind a Bisnis-tier feature.
 				feat := func(f feature.Feature) func(http.Handler) http.Handler {

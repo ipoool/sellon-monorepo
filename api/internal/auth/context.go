@@ -70,6 +70,21 @@ func ImpersonatorIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
+type storeRoleKeyType struct{}
+
+// WithStoreRole carries the caller's role in their store, resolved by
+// middleware.EnforceStoreRole.
+func WithStoreRole(ctx context.Context, role string) context.Context {
+	return context.WithValue(ctx, storeRoleKeyType{}, role)
+}
+
+// StoreRoleFromContext returns "" when the role was never resolved; callers
+// must treat that as "not allowed".
+func StoreRoleFromContext(ctx context.Context) string {
+	role, _ := ctx.Value(storeRoleKeyType{}).(string)
+	return role
+}
+
 // WithSessionUser caches the authenticated user row that RequireAuth already
 // loaded (for the ban + session-revocation checks) so downstream middleware
 // and handlers don't each re-query it.

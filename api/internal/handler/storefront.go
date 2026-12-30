@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,13 @@ type StorefrontHandler struct {
 	// salesPages attributes checkout orders to a Halaman Jualan; set via
 	// WithSalesPages.
 	salesPages *repository.SalesPageRepo
+	// shippingKey signs quoted courier prices; set via WithShippingKey.
+	shippingKey []byte
 }
+
+// WithShippingKey enables signed courier quotes. Without a key no courier
+// price can be verified, so orders naming a courier are refused.
+func (h *StorefrontHandler) WithShippingKey(secret string) { h.shippingKey = []byte(secret) }
 
 func NewStorefrontHandler(
 	s *repository.StoreRepo, p *repository.ProductRepo, v *repository.VariantRepo,
@@ -709,7 +716,10 @@ type createOrderReq struct {
 	// backwards compatibility; when it names one of the seller's OWN rates
 	// the price is verified against that row rather than trusted.
 	ShippingCode string `json:"shipping_code"`
-	PromoCode    string `json:"promo_code"`
+	// ShippingToken is the signed courier offer from the quote endpoint. The
+	// price and courier name come from it, never from the fields above.
+	ShippingToken string `json:"shipping_token"`
+	PromoCode     string `json:"promo_code"`
 	// Source marks the order channel. "kiosk" enables the anonymous in-store
 	// flow (no name/WA required, always gets a pickup number). Empty/other
 	// values are treated as the normal "storefront" channel.
@@ -942,6 +952,7 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 
 	// Resolve products + validate stock
 	items := make([]repository.OrderItemInput, 0, len(req.Items))
+	physicalWeightG := 0
 	for _, it := range req.Items {
 		pid, err := uuid.Parse(it.ProductID)
 		if err != nil {
@@ -1014,6 +1025,10 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 
+		if p.ProductType == "physical" {
+			physicalWeightG += shippingWeightG(p) * it.Quantity
+		}
+
 		// Resolve modifier options: validate against the product, recompute
 		// price from DB (never trust client deltas), capture snapshots.
 		var optionSnaps []repository.OptionSnapshot
@@ -1055,27 +1070,46 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 		promoID       *uuid.UUID
 		promoCode     string
 		discountCents int64
-		// Never trust the client's shipping figure beyond its sign: a
-		// negative value would subtract from the total (buyer sets their own
-		// price), and the free-shipping threshold is re-applied below from
-		// the seller's own setting rather than from whatever the cart sent.
-		shippingCents = req.ShippingCents
+		shippingCents int64
 	)
-	if shippingCents < 0 {
-		shippingCents = 0
+
+	// Cart-level non-physical detection (digital + course). If every item is
+	// non-physical, we skip address / shipping requirements and trigger the
+	// fulfillment path on payment-paid. Mixed carts (1 non-physical + 1
+	// physical) are treated as physical for shipping purposes — seller still
+	// ships the physical item; the non-physical one gets its own access link.
+	allDigital := len(items) > 0
+	for _, it := range items {
+		if it.ProductType == "physical" {
+			allDigital = false
+			break
+		}
 	}
 
-	// When the seller defines their own ongkir, the price is not a figure
-	// to be taken on trust: the authoritative value is one row away. The
-	// courier path cannot do this — nobody here knows what JNE would have
-	// charged — so this check exists precisely where it is possible.
-	if ok, price, msg := h.verifyCustomShipping(
-		r.Context(), store, req.ShippingCode, shippingCents,
-	); !ok {
-		response.Error(w, http.StatusBadRequest, msg)
-		return
-	} else if price >= 0 {
-		shippingCents = price
+	// A table must be this store's own to count: naming any id would
+	// otherwise be a way to skip ongkir.
+	var orderTable *uuid.UUID
+	if tid, perr := uuid.Parse(strings.TrimSpace(req.TableID)); perr == nil &&
+		h.tableBelongsToStore(r.Context(), store.ID, tid) {
+		orderTable = &tid
+	}
+
+	// The buyer picks an option; the server decides what it costs. The
+	// amount the client sent is not used at all.
+	switch {
+	case allDigital, isKiosk:
+		// Nothing to ship.
+	case orderTable != nil:
+		// Served at the table. Drop any courier name so an order that skipped
+		// ongkir can never look like one that paid for delivery.
+		req.Courier = ""
+	default:
+		label, price, msg := h.resolveShipping(r.Context(), store, &req, physicalWeightG)
+		if msg != "" {
+			response.Error(w, http.StatusBadRequest, msg)
+			return
+		}
+		req.Courier, shippingCents = label, price
 	}
 
 	if code := strings.TrimSpace(req.PromoCode); code != "" {
@@ -1121,23 +1155,6 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	// Cart-level non-physical detection (digital + course). If every item is
-	// non-physical, we skip address / shipping requirements and trigger the
-	// fulfillment path on payment-paid. Mixed carts (1 non-physical + 1
-	// physical) are treated as physical for shipping purposes — seller still
-	// ships the physical item; the non-physical one gets its own access link.
-	allDigital := len(items) > 0
-	for _, it := range items {
-		if it.ProductType == "physical" {
-			allDigital = false
-			break
-		}
-	}
-	if allDigital {
-		// Sanity-check: non-physical orders should not be billed shipping.
-		shippingCents = 0
-	}
-
 	if allDigital && strings.TrimSpace(req.CustomerEmail) == "" {
 		response.Error(w, http.StatusBadRequest,
 			"email pembeli wajib diisi untuk produk digital/kursus — link akses dikirim ke sini")
@@ -1167,17 +1184,14 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 	var tableID *uuid.UUID
 	dineKitchen := ""
 	dineServing := ""
-	if strings.TrimSpace(req.TableID) != "" {
-		if tid, perr := uuid.Parse(req.TableID); perr == nil {
-			if ds, derr := h.tables.GetDineInSettings(r.Context(), store.ID); derr == nil && ds.Enabled &&
-				h.tableBelongsToStore(r.Context(), store.ID, tid) {
-				tableID = &tid
-				if req.ServingType == "dine_in" || req.ServingType == "takeaway" {
-					dineServing = req.ServingType
-				}
-				if ds.PaymentMode == "cashier" && ds.KDSEnabled {
-					dineKitchen = "queued"
-				}
+	if orderTable != nil {
+		if ds, derr := h.tables.GetDineInSettings(r.Context(), store.ID); derr == nil && ds.Enabled {
+			tableID = orderTable
+			if req.ServingType == "dine_in" || req.ServingType == "takeaway" {
+				dineServing = req.ServingType
+			}
+			if ds.PaymentMode == "cashier" && ds.KDSEnabled {
+				dineKitchen = "queued"
 			}
 		}
 	}
@@ -1673,6 +1687,18 @@ func (h *StorefrontHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 type shippingQuoteItem struct {
 	ProductID string `json:"product_id"`
 	Quantity  int    `json:"quantity"`
+	// Variant and options set the price, which decides free ongkir.
+	VariantID         string   `json:"variant_id"`
+	SelectedOptionIDs []string `json:"selected_option_ids"`
+}
+
+// shippingWeightG is what one unit weighs for ongkir. Quote and order must
+// agree on it, or a genuine offer would be refused at checkout.
+func shippingWeightG(p *repository.Product) int {
+	if p.WeightG <= 0 {
+		return 250
+	}
+	return p.WeightG
 }
 
 type shippingQuoteReq struct {
@@ -1693,11 +1719,18 @@ func (h *StorefrontHandler) ShippingQuote(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxCheckoutBodyBytes)
 	var req shippingQuoteReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	if len(req.Items) > maxCheckoutLines {
+		response.Error(w, http.StatusBadRequest, "terlalu banyak jenis produk dalam satu pesanan")
+		return
+	}
+	// Same normalisation as CreateOrder: the signed price is bound to it.
+	req.City = truncateRunes(strings.TrimSpace(req.City), maxCheckoutNameLen)
 
 	// Sum weights + subtotal from line items (missing weight defaults to 250g).
 	totalWeightG := 0
@@ -1711,16 +1744,9 @@ func (h *StorefrontHandler) ShippingQuote(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			continue
 		}
-		w := p.WeightG
-		if w <= 0 {
-			w = 250
-		}
-		qty := it.Quantity
-		if qty < 1 {
-			qty = 1
-		}
-		totalWeightG += w * qty
-		subtotalCents += p.PriceCents * int64(qty)
+		qty := min(max(it.Quantity, 1), maxCheckoutQty)
+		totalWeightG += shippingWeightG(p) * qty
+		subtotalCents += h.quoteUnitCents(r.Context(), p, it) * int64(qty)
 	}
 	if totalWeightG == 0 {
 		totalWeightG = 250
@@ -1800,20 +1826,7 @@ func (h *StorefrontHandler) ShippingQuote(w http.ResponseWriter, r *http.Request
 		options = shipping.QuoteOptions(req.City, originCity, totalWeightG)
 	}
 
-	// Filter to seller-enabled couriers (empty whitelist = all allowed).
-	if len(store.EnabledCouriers) > 0 {
-		allowed := map[string]bool{}
-		for _, c := range store.EnabledCouriers {
-			allowed[c] = true
-		}
-		filtered := options[:0]
-		for _, o := range options {
-			if allowed[o.Code] {
-				filtered = append(filtered, o)
-			}
-		}
-		options = filtered
-	}
+	options = enabledOnly(options, store)
 
 	h.respondShippingQuote(w, options, totalWeightG, req.City, originCity,
 		subtotalCents, store)
@@ -1831,6 +1844,19 @@ func (h *StorefrontHandler) respondShippingQuote(
 	subtotalCents int64,
 	store *repository.Store,
 ) {
+	// Sign the real price, before free ongkir zeroes the displayed one: the
+	// order re-applies the threshold to its own subtotal. Seller-defined
+	// rates need no signature, the order reads their row.
+	scope := shippingScope{StoreID: store.ID, City: buyerCity, WeightG: totalWeightG}
+	expires := time.Now().Add(shippingTokenTTL).Unix()
+	for i, o := range options {
+		if shipping.CustomRateID(o.Code) == "" {
+			options[i].Token = signShippingOffer(h.shippingKey, scope, shippingOffer{
+				Label: optionLabel(o), PriceCents: o.PriceRpah * 100, ExpiresAt: expires,
+			})
+		}
+	}
+
 	freeShipping := store.FreeShippingThresholdCents > 0 &&
 		subtotalCents >= store.FreeShippingThresholdCents
 	if freeShipping {
@@ -2312,64 +2338,94 @@ func (h *StorefrontHandler) Showcase(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, map[string]any{"stores": out})
 }
 
-// verifyCustomShipping checks a buyer-supplied ongkir against the seller's
-// own rate table.
+// optionLabel is the courier name recorded on the order ("JNE REG"; a
+// seller's own rate has no service tier).
+func optionLabel(o shipping.Option) string {
+	return strings.TrimSpace(o.Courier + " " + o.Service)
+}
+
+// noCourier marks an order placed where nothing was on offer, so the seller
+// sees that ongkir still has to be agreed.
+const noCourier = "—"
+
+// resolveShipping turns the option the buyer picked into the courier name and
+// price the order must carry. A non-empty msg refuses the order.
 //
-// Returns (ok, price, message). A price of -1 means "nothing to enforce,
-// leave the caller's figure alone"; any other value is the price the order
-// must carry.
-//
-// The free-shipping threshold is NOT applied here — it runs later in
-// CreateOrder and may legitimately zero this figure. So a submitted 0 is
-// accepted whenever the store has a threshold at all, and the later pass
-// decides whether it was earned.
-func (h *StorefrontHandler) verifyCustomShipping(
-	ctx context.Context, store *repository.Store, code string, submitted int64,
-) (ok bool, price int64, msg string) {
-	if h.shipRates == nil {
-		return true, -1, ""
-	}
-	rows, err := h.shipRates.ListActive(ctx, store.ID)
-	if err != nil {
-		// A lookup failure must not block a sale. The figure stays as the
-		// buyer sent it, exactly as before this feature existed.
-		h.logger.Error("verify custom shipping: list", "err", err, "store", store.ID)
-		return true, -1, ""
-	}
-	if len(rows) == 0 {
-		return true, -1, ""
-	}
-	if plan, perr := h.subs.GetPlan(ctx, store.ID); perr == nil &&
-		!feature.EntitlementsFor(plan, nil).Has(feature.CustomShipping) {
-		return true, -1, ""
+// The figures come from the seller's own rate row or from the offer the quote
+// endpoint signed. An order naming no option passes at ongkir 0 only when
+// there was nothing to pick, and is then labelled as such. The free-shipping
+// threshold and promos are applied afterwards by CreateOrder.
+func (h *StorefrontHandler) resolveShipping(
+	ctx context.Context, store *repository.Store, req *createOrderReq, weightG int,
+) (label string, priceCents int64, msg string) {
+	const pick = "pilih opsi pengiriman dulu. Kalau sudah dipilih, muat ulang halaman lalu pilih lagi"
+
+	if custom, served := h.customShippingFor(ctx, store, req.CustomerCity); served {
+		if len(custom) == 0 {
+			return noCourier, 0, ""
+		}
+		code := strings.TrimSpace(req.ShippingCode)
+		for _, o := range custom {
+			if o.Code == code {
+				return optionLabel(o), o.PriceRpah * 100, ""
+			}
+		}
+		return "", 0, pick
 	}
 
-	// Rates are in force. An order that names no rate is either an older
-	// client or a hand-made request; accept a zero (pickup-shaped) figure
-	// and refuse to invent a price for anything else.
-	rateID := shipping.CustomRateID(strings.TrimSpace(code))
-	if rateID == "" {
-		if submitted == 0 {
-			return true, 0, ""
+	if req.ShippingToken != "" {
+		scope := shippingScope{StoreID: store.ID, City: req.CustomerCity, WeightG: weightG}
+		o, ok := openShippingOffer(h.shippingKey, scope, req.ShippingToken, time.Now())
+		if !ok {
+			return "", 0, pick
 		}
-		return false, 0, "pilih salah satu opsi pengiriman yang tersedia"
+		return o.Label, o.PriceCents, ""
 	}
 
-	for _, row := range rows {
-		if row.ID.String() != rateID {
-			continue
-		}
-		if submitted == row.PriceCents {
-			return true, row.PriceCents, ""
-		}
-		// A zero against a priced rate is only plausible as free ongkir,
-		// which the threshold pass settles a few lines later.
-		if submitted == 0 && store.FreeShippingThresholdCents > 0 {
-			return true, 0, ""
-		}
-		// Anything else is the client disagreeing with the seller's own
-		// table. The seller's row wins.
-		return true, row.PriceCents, ""
+	originCity := store.ShippingOriginCity
+	if originCity == "" {
+		originCity = store.City
 	}
-	return false, 0, "opsi pengiriman tidak tersedia untuk toko ini"
+	if len(enabledOnly(shipping.QuoteOptions(req.CustomerCity, originCity, weightG), store)) > 0 {
+		return "", 0, pick
+	}
+	return noCourier, 0, ""
+}
+
+// enabledOnly keeps the couriers the seller uses (empty whitelist = all).
+func enabledOnly(options []shipping.Option, store *repository.Store) []shipping.Option {
+	if len(store.EnabledCouriers) == 0 {
+		return options
+	}
+	filtered := make([]shipping.Option, 0, len(options))
+	for _, o := range options {
+		if slices.Contains(store.EnabledCouriers, o.Code) {
+			filtered = append(filtered, o)
+		}
+	}
+	return filtered
+}
+
+// quoteUnitCents prices a quote line the way CreateOrder will, falling back
+// to the base price for anything it cannot resolve. Display only: the order
+// recomputes its own subtotal.
+func (h *StorefrontHandler) quoteUnitCents(ctx context.Context, p *repository.Product, it shippingQuoteItem) int64 {
+	unit := p.PriceCents
+	if vid, err := uuid.Parse(it.VariantID); err == nil && p.HasVariants {
+		if v, err := h.variants.FindByID(ctx, vid); err == nil && v.ProductID == p.ID {
+			unit = v.PriceCents
+		}
+	}
+	ids := make([]uuid.UUID, 0, len(it.SelectedOptionIDs))
+	for _, raw := range it.SelectedOptionIDs {
+		if id, err := uuid.Parse(raw); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > 0 {
+		if delta, _, err := h.modifiers.ResolveSelection(ctx, p.ID, ids); err == nil {
+			unit += delta
+		}
+	}
+	return unit
 }

@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -343,7 +342,7 @@ func (h *POSHandler) ExportSessionOrdersCSV(w http.ResponseWriter, r *http.Reque
 	// UTF-8 BOM so Excel opens the file as UTF-8 instead of the system codepage
 	// (otherwise Indonesian copy and the — separators come out mojibake).
 	_, _ = w.Write([]byte("\xef\xbb\xbf"))
-	cw := csv.NewWriter(w)
+	cw := newSafeCSV(w)
 	defer cw.Flush()
 	_ = cw.Write([]string{
 		"Waktu", "No. Order", "Status", "Pelanggan", "WhatsApp",
@@ -488,7 +487,7 @@ func (h *POSHandler) ExportReportCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="laporan-pos.csv"`)
-	cw := csv.NewWriter(w)
+	cw := newSafeCSV(w)
 	defer cw.Flush()
 	_ = cw.Write([]string{"Tanggal", "Jumlah Transaksi", "Total Penjualan"})
 	for _, d := range report.DailySeries {

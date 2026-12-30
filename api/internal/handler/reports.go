@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -701,7 +700,7 @@ func (h *ReportsHandler) TaxExport(w http.ResponseWriter, r *http.Request) {
 		`attachment; filename="laporan-pajak-`+store.Slug+`-`+fromLabel+`-sd-`+toLabel+`.csv"`)
 	// UTF-8 BOM so Excel on Windows decodes the Indonesian headers.
 	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
-	cw := csv.NewWriter(w)
+	cw := newSafeCSV(w)
 	defer cw.Flush()
 
 	_ = cw.Write([]string{"LAPORAN PAJAK " + strings.ToUpper(label)})

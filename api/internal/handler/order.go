@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -287,7 +286,7 @@ func (h *OrderHandler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="pesanan-`+time.Now().Format("2006-01-02")+`.csv"`)
 	// UTF-8 BOM: without it Excel on Windows mangles Indonesian names/cities.
 	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
-	cw := csv.NewWriter(w)
+	cw := newSafeCSV(w)
 	defer cw.Flush()
 	_ = cw.Write([]string{
 		"No. Order", "Tanggal", "Status", "Pembayaran", "Metode",
@@ -534,6 +533,12 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	case "mark_paid":
 		actionErr = h.orders.MarkPaid(r.Context(), store.ID, id)
 	case "refund":
+		// Staff process orders; sending money back is the owner's or admin's
+		// call (same rule as POS returns).
+		if role := repository.Role(auth.StoreRoleFromContext(r.Context())); role != repository.RoleOwner && role != repository.RoleAdmin {
+			response.Error(w, http.StatusForbidden, "Hanya pemilik atau admin toko yang bisa melakukan refund")
+			return
+		}
 		if strings.TrimSpace(req.RefundReason) == "" {
 			response.Error(w, http.StatusBadRequest, "alasan refund wajib diisi")
 			return

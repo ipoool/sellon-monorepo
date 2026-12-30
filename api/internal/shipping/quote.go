@@ -167,6 +167,8 @@ type Option struct {
 	PriceRpah int64  `json:"price_rpah"`
 	ETA       string `json:"eta"`
 	Zone      string `json:"zone"`
+	// Token is the signed offer the checkout sends back (courier options only).
+	Token string `json:"token,omitempty"`
 }
 
 // QuoteOptions returns all available courier options for the given lane.

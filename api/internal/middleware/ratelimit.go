@@ -12,8 +12,8 @@ import (
 	"github.com/sellon/sellon/api/internal/pkg/response"
 )
 
-// RateLimit is a small in-memory fixed-window limiter keyed by the caller's
-// IP (after chi's RealIP). It exists to bound online brute force against the
+// RateLimit is a small in-memory fixed-window limiter keyed by the visitor's
+// address (see visitorKey). It exists to bound online brute force against the
 // public auth/OTP endpoints and to stop anonymous storefront endpoints from
 // being used as spam relays — it is deliberately dependency-free. Counters
 // are per process, so with N API replicas the effective limit is N× the
@@ -118,11 +118,13 @@ func TrustedPeer(next http.Handler) http.Handler {
 	})
 }
 
-// clientIPKey prefers the recorded peer; it falls back to RemoteAddr only if
-// TrustedPeer was not mounted, which would be a wiring mistake.
+// clientIPKey buckets by the visitor behind the recorded peer. Keying on the
+// peer itself put every visitor in ONE bucket in production, where the peer
+// is always the reverse proxy. RemoteAddr is the fallback only if TrustedPeer
+// was not mounted, which would be a wiring mistake.
 func clientIPKey(r *http.Request) string {
 	if peer, ok := r.Context().Value(peerCtxKey).(string); ok && peer != "" {
-		return peer
+		return visitorKey(peer, r.Header)
 	}
 	return hostOf(r.RemoteAddr)
 }

@@ -53,6 +53,8 @@ type ShippingOption = {
   price_rpah: number;
   eta: string;
   zone: string;
+  /** Signed courier price; the order must send it back unchanged. */
+  token?: string;
 };
 
 type AppliedPromo = {
@@ -340,10 +342,20 @@ export function CheckoutWizard({
   // below, so a result belonging to the previous city can never be shown
   // as if it were current.
   const physicalItems = items.reduce<
-    Array<{ product_id: string; quantity: number }>
+    Array<{
+      product_id: string;
+      quantity: number;
+      variant_id?: string;
+      selected_option_ids: string[];
+    }>
   >((acc, it) => {
     if (it.product_type === "physical") {
-      acc.push({ product_id: it.product_id, quantity: it.qty });
+      acc.push({
+        product_id: it.product_id,
+        quantity: it.qty,
+        variant_id: it.variant_id || undefined,
+        selected_option_ids: (it.selected_options ?? []).map((o) => o.option_id),
+      });
     }
     return acc;
   }, []);
@@ -655,9 +667,10 @@ export function CheckoutWizard({
           customer_address: skipShippingStep ? "" : customerAddress.trim(),
           customer_city: skipShippingStep ? "" : city.trim(),
           courier: courierLabel,
-          // The option's own code, so the server can price a seller-defined
-          // rate from its own row instead of trusting shipping_cents.
+          // The server prices the order from these two: the seller's own rate
+          // row, or the signed courier offer. It ignores shipping_cents.
           shipping_code: pickedOption?.code ?? "",
+          shipping_token: pickedOption?.token ?? "",
           payment_method: paymentLabel,
           notes: notes.trim(),
           // Carries the cookie-banner answer so the server can honour a

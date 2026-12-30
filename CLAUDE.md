@@ -160,9 +160,17 @@ against a dummy hash for unknown or password-less emails so timing and copy are 
 
 **Rate limiting**: `middleware.RateLimit` is a dependency-free in-memory fixed-window
 per-IP limiter wired onto `/auth/*`, the buyer OTP endpoints, and the anonymous storefront
-order endpoints. It throttles casual abuse only — it keys off `RemoteAddr` after chi's
-`RealIP`, which trusts `X-Forwarded-For`. The per-account counters (OTP attempts, resend
-quota) are the guarantees that don't depend on the caller's IP.
+order endpoints. It throttles casual abuse only. The key is the visitor's address
+(`middleware/client_ip.go`): forwarding headers count only when the TCP peer is private
+(Caddy / the web container), and `CF-Connecting-IP` only when the hop before Caddy is a
+Cloudflare address. SSR fetches to a limited endpoint must relay both headers (see the order
+page) or every buyer shares the web container's bucket. The per-account counters (OTP
+attempts, resend quota) are the guarantees that don't depend on the caller's IP.
+
+**Team roles** are enforced for every seller route by `middleware.EnforceStoreRole`: owner =
+all, admin = all but `/subscription` writes, staff = orders/products/uploads/kds/pos only. Staff
+writes are denied by default, so a new staff-facing endpoint must be added there. Do not rely on
+`FindByOwnerID` as an owner check: it returns the store for any member.
 
 `SameSite=Lax` works between `localhost:3100` (browser) and `localhost:8080` (api) because
 they share the registrable domain `localhost` — same-site for cookie purposes despite
@@ -411,6 +419,12 @@ The codebase ships with **placeholder content** that's intentionally not product
   (`AND (max_usage=0 OR used_count<max_usage)`), and the OTP attempt counter. The pattern
   exists because each of these previously branched on a snapshot read that a concurrent
   webhook could invalidate.
+- **Ongkir is never taken from the client.** The quote endpoint signs each courier price
+  (`handler/shipping_token.go`, bound to store + city + weight, 24 h) and `CreateOrder` reads
+  price and courier name from that token, or from the seller's own rate row. Ongkir 0 without a
+  picked option is accepted only when nothing was on offer (courier is then stored as "—").
+- **CSV exports go through `newSafeCSV`**, never `csv.NewWriter`: buyer-typed cells would
+  otherwise run as spreadsheet formulas.
 - **Idempotency keys on both order-create paths.** POS and storefront checkout each accept a
   client-generated `idempotency_key`, backed by the partial unique index on
   `(store_id, idempotency_key)` (migration 0090); a replay returns the original order.

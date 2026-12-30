@@ -170,11 +170,14 @@ func (r *MembershipRepo) CreateInvite(ctx context.Context, storeID uuid.UUID, em
 
 // GetUserStoreRole returns the store-level role of a user across any store.
 // Used by auth/me to expose store_role without requiring a store ID.
+// Same ordering as StoreRepo.FindByMemberID: the role must belong to the
+// store the handlers will act on.
 // Returns ("", "", ErrMembershipNotFound) if the user has no store membership.
 func (r *MembershipRepo) GetUserStoreRole(ctx context.Context, userID uuid.UUID) (storeID uuid.UUID, role Role, err error) {
 	var roleStr string
 	err = r.pool.QueryRow(ctx,
-		`SELECT store_id, role FROM store_members WHERE user_id = $1 LIMIT 1`,
+		`SELECT store_id, role FROM store_members WHERE user_id = $1
+		 ORDER BY (role = 'owner') DESC, created_at ASC LIMIT 1`,
 		userID,
 	).Scan(&storeID, &roleStr)
 	if errors.Is(err, pgx.ErrNoRows) {

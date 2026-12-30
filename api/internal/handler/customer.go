@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -240,7 +239,7 @@ func (h *CustomerHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	// UTF-8 BOM so Excel (Windows) decodes accented names correctly instead
 	// of falling back to the system code page.
 	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
-	cw := csv.NewWriter(w)
+	cw := newSafeCSV(w)
 	defer cw.Flush()
 
 	_ = cw.Write([]string{"Nama", "WhatsApp", "Email", "Kota", "Provinsi", "Total Order", "Total Belanja (Rp)", "Terakhir Order"})

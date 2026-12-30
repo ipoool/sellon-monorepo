@@ -86,10 +86,18 @@ type Resp = {
 };
 
 async function fetchOrder(slug: string, num: string): Promise<Resp | null> {
+  // Relay who is asking: this request leaves from our own server, so without
+  // these every buyer would share one rate-limit bucket.
+  const incoming = await headers();
+  const relayed: Record<string, string> = {};
+  for (const name of ["x-forwarded-for", "cf-connecting-ip"]) {
+    const value = incoming.get(name);
+    if (value) relayed[name] = value;
+  }
   try {
     const res = await fetch(
       `${apiBase}/api/v1/storefront/${slug}/orders/${num}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: relayed },
     );
     if (!res.ok) return null;
     return (await res.json()) as Resp;
