@@ -83,9 +83,9 @@ export function OrdersTable({ orders, page, total }: Props) {
                 <Badge variant={paymentBadge[o.payment_status].variant}>
                   {paymentBadge[o.payment_status].label}
                 </Badge>
-                {o.is_preorder && o.ship_date && (
+                {o.ship_date && (
                   <Badge variant="brand">
-                    PO · kirim {formatDay(o.ship_date, "short")}
+                    {o.is_preorder ? "PO · kirim" : "Kirim"} {formatDay(o.ship_date, "short")}
                   </Badge>
                 )}
                 {o.needs_review && (
@@ -136,9 +136,9 @@ export function OrdersTable({ orders, page, total }: Props) {
                     <Badge variant={statusBadge[o.status].variant}>
                       {statusBadge[o.status].label}
                     </Badge>
-                    {o.is_preorder && o.ship_date && (
+                    {o.ship_date && (
                       <Badge variant="brand">
-                        PO · kirim {formatDay(o.ship_date, "short")}
+                        {o.is_preorder ? "PO · kirim" : "Kirim"} {formatDay(o.ship_date, "short")}
                       </Badge>
                     )}
                     {o.needs_review && (

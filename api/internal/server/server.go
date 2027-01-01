@@ -420,6 +420,7 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Server, 
 					r.Put("/menu-caps", storeHandler.UpdateMenuCaps)
 					r.Put("/storefront", storeHandler.UpdateStorefront)
 					r.With(feat(feature.CheckoutFields)).Put("/checkout-config", storeHandler.UpdateCheckoutConfig)
+					r.With(feat(feature.DeliveryDate)).Put("/delivery-schedule", storeHandler.UpdateDeliverySchedule)
 					r.Put("/custom-domain", domainHandler.Set)
 					r.Post("/custom-domain/verify", domainHandler.Verify)
 					r.Delete("/custom-domain", domainHandler.Delete)

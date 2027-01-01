@@ -405,6 +405,7 @@ function OrderFormInner({ section, products, store, payment, page, mode, dark }:
             acceptingOrdersReason={store.accepting_orders_reason ?? ""}
             payment={payment}
             checkoutConfig={store.checkout_config}
+            deliveryDates={store.delivery_dates}
             taxEnabled={store.tax_enabled ?? false}
             taxBps={store.tax_bps ?? 0}
             taxInclusive={store.tax_inclusive ?? false}

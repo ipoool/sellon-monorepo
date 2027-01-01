@@ -65,6 +65,7 @@ export type Store = {
   domain_verified_at?: string | null;
   layout_config?: LayoutConfig;
   checkout_config?: CheckoutConfig;
+  delivery_schedule?: Partial<DeliverySchedule>;
   // Tax / PPN. tax_bps = basis points (1100 = 11%). tax_inclusive: false =
   // added on top (customer-borne); true = already included in the price.
   tax_enabled?: boolean;
@@ -274,6 +275,14 @@ export type CheckoutField = {
   required: boolean;
   placeholder: string;
   options: string[];
+};
+
+/** Seller's shipping calendar. Days are YYYY-MM-DD (WIB), weekdays 0 = Sunday. */
+export type DeliverySchedule = {
+  enabled: boolean;
+  prep_days: number;
+  closed_weekdays: number[];
+  closed: { from: string; to: string }[];
 };
 
 export type CheckoutConfig = {
@@ -510,6 +519,8 @@ export type Order = {
   is_preorder?: boolean;
   /** First day the parcel leaves, YYYY-MM-DD; "" when not scheduled. */
   ship_date?: string;
+  /** The buyer picked ship_date, so it is the exact day. */
+  ship_date_chosen?: boolean;
   created_at: string;
 };
 
@@ -572,6 +583,8 @@ export type OrderDetail = {
   seller_notes: string;
   is_preorder?: boolean;
   ship_date?: string;
+  /** The buyer picked ship_date, so it is the exact day. */
+  ship_date_chosen?: boolean;
   payment_url: string;
   paid_at: string | null;
   shipped_at: string | null;
@@ -749,6 +762,7 @@ export type Subscription = {
 export type GatedFeature =
   | "pos"
   | "custom_shipping"
+  | "delivery_date"
   | "ai_analytics"
   | "printer"
   | "checkout_fields"

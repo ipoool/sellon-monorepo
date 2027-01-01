@@ -73,6 +73,7 @@ type storeDTO struct {
 	DomainVerifyTXTValue string          `json:"domain_verify_txt_value,omitempty"`
 	LayoutConfig         json.RawMessage `json:"layout_config,omitempty"`
 	CheckoutConfig       json.RawMessage `json:"checkout_config,omitempty"`
+	DeliverySchedule     json.RawMessage `json:"delivery_schedule,omitempty"`
 	TaxEnabled           bool            `json:"tax_enabled"`
 	TaxBps               int             `json:"tax_bps"`
 	TaxInclusive         bool            `json:"tax_inclusive"`
@@ -132,6 +133,7 @@ func toStoreDTO(s *repository.Store) storeDTO {
 		DomainVerifyTXTValue:       txtValue,
 		LayoutConfig:               json.RawMessage(s.LayoutConfig),
 		CheckoutConfig:             json.RawMessage(s.CheckoutConfig),
+		DeliverySchedule:           json.RawMessage(s.DeliverySchedule),
 		TaxEnabled:                 s.TaxEnabled,
 		TaxBps:                     s.TaxBps,
 		TaxInclusive:               s.TaxInclusive,

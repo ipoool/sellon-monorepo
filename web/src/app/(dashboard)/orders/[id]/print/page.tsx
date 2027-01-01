@@ -137,7 +137,7 @@ export default async function NotaCetakPage({
               {order.ship_date && (
                 <div className="flex justify-between">
                   <dt className="text-neutral-600">
-                    {order.is_preorder ? "Kirim mulai (PO)" : "Tanggal kirim"}
+                    {!order.ship_date_chosen ? "Kirim mulai (PO)" : "Tanggal kirim"}
                   </dt>
                   <dd className="font-medium text-neutral-900">
                     {formatDay(order.ship_date)}

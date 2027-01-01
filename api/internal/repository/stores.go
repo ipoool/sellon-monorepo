@@ -51,6 +51,7 @@ type Store struct {
 	DomainVerifiedAt           *time.Time // nullable
 	LayoutConfig               []byte     // raw JSONB per-layout config
 	CheckoutConfig             []byte     // raw JSONB checkout fields config
+	DeliverySchedule           []byte     // raw JSONB shipping calendar (handler.deliverySchedule)
 	// Meta (Facebook) integration — opt-in per seller. Token stored encrypted.
 	MetaEnabled        bool
 	MetaPixelID        string
@@ -102,7 +103,7 @@ const storeColumns = `id, owner_id, slug, name, description, logo_url, banner_ur
 	segment_vip_threshold, segment_loyal_threshold,
 	segment_baru_name, segment_reguler_name, segment_loyal_name, segment_vip_name,
 	custom_domain, domain_status, domain_verified_at,
-	layout_config, checkout_config,
+	layout_config, checkout_config, delivery_schedule,
 	meta_enabled, meta_pixel_id, meta_access_token_encrypted, meta_test_event_code, meta_catalog_id,
 	tax_enabled, tax_bps, tax_inclusive, tax_label,
 	offline_enabled,
@@ -119,7 +120,7 @@ const qualifiedStoreColumns = `s.id, s.owner_id, s.slug, s.name, s.description,
 	s.segment_vip_threshold, s.segment_loyal_threshold,
 	s.segment_baru_name, s.segment_reguler_name, s.segment_loyal_name, s.segment_vip_name,
 	s.custom_domain, s.domain_status, s.domain_verified_at,
-	s.layout_config, s.checkout_config,
+	s.layout_config, s.checkout_config, s.delivery_schedule,
 	s.meta_enabled, s.meta_pixel_id, s.meta_access_token_encrypted, s.meta_test_event_code, s.meta_catalog_id,
 	s.tax_enabled, s.tax_bps, s.tax_inclusive, s.tax_label,
 	s.offline_enabled,
@@ -139,7 +140,7 @@ func scanStore(row pgx.Row, s *Store) error {
 		&s.SegmentVipThreshold, &s.SegmentLoyalThreshold,
 		&s.SegmentBaruName, &s.SegmentRegulerName, &s.SegmentLoyalName, &s.SegmentVipName,
 		&s.CustomDomain, &s.DomainStatus, &s.DomainVerifiedAt,
-		&s.LayoutConfig, &s.CheckoutConfig,
+		&s.LayoutConfig, &s.CheckoutConfig, &s.DeliverySchedule,
 		&s.MetaEnabled, &s.MetaPixelID, &s.MetaAccessTokenEnc, &s.MetaTestEventCode, &s.MetaCatalogID,
 		&s.TaxEnabled, &s.TaxBps, &s.TaxInclusive, &s.TaxLabel,
 		&s.OfflineEnabled,
@@ -254,6 +255,14 @@ func (r *StoreRepo) UpdateCheckoutConfig(ctx context.Context, storeID uuid.UUID,
 	}
 	_, err := r.pool.Exec(ctx,
 		`UPDATE stores SET checkout_config = $2::jsonb, updated_at = now() WHERE id = $1`,
+		storeID, string(cfg))
+	return err
+}
+
+// UpdateDeliverySchedule replaces the store's shipping calendar (raw JSONB).
+func (r *StoreRepo) UpdateDeliverySchedule(ctx context.Context, storeID uuid.UUID, cfg []byte) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE stores SET delivery_schedule = $2::jsonb, updated_at = now() WHERE id = $1`,
 		storeID, string(cfg))
 	return err
 }

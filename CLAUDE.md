@@ -240,6 +240,19 @@ Physical products only, open to every plan (migration 0121): `products.preorder_
   (`LatestPreorderShipDate`), snapshotted as `orders.is_preorder` + `orders.ship_date`; later
   product edits never move it. POS orders ignore pre-order.
 
+### Pilih tanggal kirim (delivery date)
+
+Pro and up (`feature.DeliveryDate`, migration 0122). `stores.delivery_schedule` holds prep days,
+weekly days off and closed ranges; `handler/delivery_schedule.go` is the only place that turns it
+into days (WIB, 120-day horizon).
+
+- The public store DTO lists `delivery_dates`; checkout asks only when that list has a day on or
+  after the cart's pre-order date, and `CreateOrder` applies the same rule (`resolveShipDate`).
+  After a downgrade the list is empty, so checkout simply stops asking.
+- The pick lands in `orders.ship_date` with `ship_date_chosen = true` (exact day). Without it,
+  `ship_date` is the pre-order "starts shipping" day.
+- `GET /orders?ship=today|tomorrow` drives the "Kirim hari ini / besok" filter.
+
 ### Halaman Jualan (sales pages for ads)
 
 One-page sales sites a seller builds from sections and points ads at: `/{store}/p/{page}`

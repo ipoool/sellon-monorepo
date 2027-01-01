@@ -192,6 +192,9 @@ type publicStoreDTO struct {
 	AcceptingOrdersReason string          `json:"accepting_orders_reason"`
 	LayoutConfig          json.RawMessage `json:"layout_config,omitempty"`
 	CheckoutConfig        json.RawMessage `json:"checkout_config,omitempty"`
+	// DeliveryDates: days the buyer may pick for shipping (YYYY-MM-DD). Set by
+	// GetStore only; empty means checkout does not ask.
+	DeliveryDates []string `json:"delivery_dates,omitempty"`
 	// MetaPixelID is exposed (browser-public by design) only when the seller
 	// enabled Meta tracking, so the storefront can fire Pixel events.
 	MetaPixelID string `json:"meta_pixel_id,omitempty"`
@@ -621,6 +624,7 @@ func (h *StorefrontHandler) GetStore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	storeDTO := toPublicStore(store)
+	storeDTO.DeliveryDates = h.deliveryDates(r.Context(), store)
 	storeDTO.AcceptingOrders, storeDTO.AcceptingOrdersReason =
 		h.acceptingOrdersStatus(r.Context(), store)
 	h.gateMetaPixel(r.Context(), store, &storeDTO)
@@ -735,7 +739,9 @@ type createOrderReq struct {
 	// ShippingToken is the signed courier offer from the quote endpoint. The
 	// price and courier name come from it, never from the fields above.
 	ShippingToken string `json:"shipping_token"`
-	PromoCode     string `json:"promo_code"`
+	// ShipDate is the day the buyer picked, one of the store's delivery_dates.
+	ShipDate  string `json:"ship_date"`
+	PromoCode string `json:"promo_code"`
 	// Source marks the order channel. "kiosk" enables the anonymous in-store
 	// flow (no name/WA required, always gets a pickup number). Empty/other
 	// values are treated as the normal "storefront" channel.
@@ -1121,6 +1127,7 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 
 	// The buyer picks an option; the server decides what it costs. The
 	// amount the client sent is not used at all.
+	shipDate, shipDateChosen := repository.LatestPreorderShipDate(items), false
 	switch {
 	case allDigital, isKiosk:
 		// Nothing to ship.
@@ -1135,6 +1142,11 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		req.Courier, shippingCents = label, price
+		shipDate, shipDateChosen, msg = resolveShipDate(h.deliveryDates(r.Context(), store), req.ShipDate, shipDate)
+		if msg != "" {
+			response.Error(w, http.StatusBadRequest, msg)
+			return
+		}
 	}
 
 	if code := strings.TrimSpace(req.PromoCode); code != "" {
@@ -1255,6 +1267,8 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 		TrackingConsent: req.TrackingConsent,
 		SalesPageID:     h.resolveSalesPage(r.Context(), store.ID, req.SalesPageID),
 		Attribution:     buildAttribution(r, req.Attribution, req.TrackingConsent),
+		ShipDate:        shipDate,
+		ShipDateChosen:  shipDateChosen,
 	})
 	if err != nil {
 		// Concurrency: another buyer just bought the last unit between our
@@ -1395,7 +1409,7 @@ func (h *StorefrontHandler) emailNewOrderToSeller(
 		CustomerName:      order.CustomerName,
 		CustomerWA:        order.CustomerWhatsApp,
 		TotalCents:        order.TotalCents,
-		ItemSummary:       orderItemLines(items) + preorderEmailLine(order),
+		ItemSummary:       orderItemLines(items) + shipDateEmailLine(order),
 		PaymentMethod:     order.PaymentMethod,
 		OrderDashboardURL: dashURL,
 	})
@@ -1428,7 +1442,7 @@ func (h *StorefrontHandler) emailOrderCreatedToBuyer(
 		OrderNumber:   order.OrderNumber,
 		CustomerName:  order.CustomerName,
 		TotalCents:    order.TotalCents,
-		ItemSummary:   orderItemLines(items) + preorderEmailLine(order),
+		ItemSummary:   orderItemLines(items) + shipDateEmailLine(order),
 		PaymentMethod: order.PaymentMethod,
 		OrderURL:      orderURL,
 	})
@@ -1705,6 +1719,7 @@ func (h *StorefrontHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 			"payment_expires_at": paymentExpiresAt,
 			"is_preorder":        order.IsPreorder,
 			"ship_date":          dateOnly(order.ShipDate),
+			"ship_date_chosen":   order.ShipDateChosen,
 			"items":              itemsOut,
 		},
 		"bank_accounts": banksOut,

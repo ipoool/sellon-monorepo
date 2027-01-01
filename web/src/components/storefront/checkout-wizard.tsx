@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import type { CheckoutConfig, CheckoutField } from "@/lib/types";
 import { useCart, cartItemKey } from "./cart-context";
 import { CartNotices } from "./cart-notices";
+import { DeliveryDatePicker } from "./delivery-date-picker";
 import { PreorderCartNotice } from "./preorder-note";
 import { formatDay, latestShipDate } from "@/lib/preorder";
 import { consentForRequest } from "./cookie-consent";
@@ -113,6 +114,8 @@ type Props = {
   acceptingOrdersReason: "" | "store_closed" | "order_limit";
   payment: StorefrontPayment;
   checkoutConfig?: CheckoutConfig;
+  /** Days the store ships; empty or absent = the buyer is not asked. */
+  deliveryDates?: string[];
   taxEnabled?: boolean;
   taxBps?: number;
   taxInclusive?: boolean;
@@ -161,6 +164,7 @@ export function CheckoutWizard({
   acceptingOrdersReason,
   payment,
   checkoutConfig,
+  deliveryDates = [],
   taxEnabled = false,
   taxBps = 0,
   taxInclusive = false,
@@ -226,6 +230,7 @@ export function CheckoutWizard({
     paymentMethods[0]?.value ?? "wa_konfirmasi",
   );
   const [notes, setNotes] = useState("");
+  const [pickedShipDate, setPickedShipDate] = useState("");
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
@@ -234,6 +239,14 @@ export function CheckoutWizard({
   const [submitting, setSubmitting] = useState(false);
 
   const skipShippingStep = isAllDigital;
+
+  // Pre-order lines hold the parcel back, so days before them are not on
+  // offer. Changing the cart can therefore invalidate an earlier pick.
+  const preorderShipDate = latestShipDate(items);
+  const shipDays = skipShippingStep
+    ? []
+    : deliveryDates.filter((d) => d >= preorderShipDate);
+  const chosenShipDate = shipDays.includes(pickedShipDate) ? pickedShipDate : "";
 
   // Seller-configured checkout fields.
   const emailMode = checkoutConfig?.email_mode ?? "optional";
@@ -600,6 +613,7 @@ export function CheckoutWizard({
       if (shipping.length > 0 && !pickedOption) {
         return "Pilih pengiriman dulu";
       }
+      if (shipDays.length > 0 && !chosenShipDate) return "Pilih tanggal kirim dulu";
       const shipMiss = missingRequiredCustom(shippingFields);
       if (shipMiss) return shipMiss;
     }
@@ -673,6 +687,7 @@ export function CheckoutWizard({
           // row, or the signed courier offer. It ignores shipping_cents.
           shipping_code: pickedOption?.code ?? "",
           shipping_token: pickedOption?.token ?? "",
+          ship_date: chosenShipDate,
           payment_method: paymentLabel,
           notes: notes.trim(),
           // Carries the cookie-banner answer so the server can honour a
@@ -749,8 +764,6 @@ export function CheckoutWizard({
     );
   }
   if (items.length === 0) return null; // will redirect via useEffect
-
-  const shipDate = latestShipDate(items);
 
   const visibleSteps: { num: Step; label: string; icon: typeof User }[] = [
     { num: 1, label: "Identitas", icon: User },
@@ -1000,6 +1013,25 @@ export function CheckoutWizard({
                 </ul>
               )}
             </div>
+            {shipDays.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-sm font-medium text-neutral-800">
+                  Tanggal kirim <span className="text-danger">*</span>
+                </p>
+                <p className="text-xs text-neutral-500">
+                  Hari pesanan dikirim dari toko. Lama sampainya tergantung
+                  pengiriman yang kamu pilih.
+                </p>
+                <DeliveryDatePicker
+                  dates={shipDays}
+                  value={chosenShipDate}
+                  onChange={setPickedShipDate}
+                />
+                <p role="status" className="text-sm font-medium text-neutral-900">
+                  {chosenShipDate && `Dikirim ${formatDay(chosenShipDate)}`}
+                </p>
+              </div>
+            )}
             {renderCustomFields(shippingFields)}
           </div>
         </StepCard>
@@ -1118,8 +1150,12 @@ export function CheckoutWizard({
                   <InfoRow label="Alamat" value={customerAddress.trim() || "—"} />
                   <InfoRow label="Kota" value={city.trim() || "—"} />
                   <InfoRow label="Kurir" value={courierLabelText} />
-                  {shipDate && (
-                    <InfoRow label="Dikirim mulai" value={formatDay(shipDate)} />
+                  {chosenShipDate ? (
+                    <InfoRow label="Tanggal kirim" value={formatDay(chosenShipDate)} />
+                  ) : (
+                    preorderShipDate && (
+                      <InfoRow label="Dikirim mulai" value={formatDay(preorderShipDate)} />
+                    )
                   )}
                 </dl>
               </div>

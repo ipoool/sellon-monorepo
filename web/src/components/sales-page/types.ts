@@ -38,6 +38,7 @@ export type SPStore = {
   accepting_orders?: boolean;
   accepting_orders_reason?: "" | "store_closed" | "order_limit";
   checkout_config?: CheckoutConfig;
+  delivery_dates?: string[];
   tax_enabled?: boolean;
   tax_bps?: number;
   tax_inclusive?: boolean;

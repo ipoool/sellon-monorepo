@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { OrdersTable } from "@/components/dashboard/orders-table";
 import { QuotaBanner } from "@/components/dashboard/quota-banner";
-import { getMe } from "@/lib/server-auth";
+import { getMe, hasFeature } from "@/lib/server-auth";
 import { serverApi } from "@/lib/server-api";
 import type { Order, Subscription } from "@/lib/types";
 
@@ -34,6 +34,13 @@ const TABS = [
 
 const DEFAULT_TAB = TABS[0];
 
+// Ship-day filter, resolved to a WIB date by the API.
+const SHIP_DAYS = [
+  { key: "", label: "Semua tanggal" },
+  { key: "today", label: "Kirim hari ini" },
+  { key: "tomorrow", label: "Kirim besok" },
+] as const;
+
 export default async function PesananPage({
   searchParams,
 }: {
@@ -41,6 +48,7 @@ export default async function PesananPage({
     q?: string;
     tab?: string;
     payment_status?: string;
+    ship?: string;
     page?: string;
   }>;
 }) {
@@ -49,6 +57,7 @@ export default async function PesananPage({
   const sp = await searchParams;
   const q = sp.q ?? "";
   const paymentStatus = sp.payment_status ?? "";
+  const ship = SHIP_DAYS.find((d) => d.key === sp.ship)?.key ?? "";
   const page = Math.max(1, parseInt(sp.page ?? "1", 10) || 1);
 
   const activeTab = TABS.find((t) => t.key === sp.tab) ?? DEFAULT_TAB;
@@ -58,6 +67,7 @@ export default async function PesananPage({
   const baseParams = new URLSearchParams();
   if (q) baseParams.set("q", q);
   if (paymentStatus) baseParams.set("payment_status", paymentStatus);
+  if (ship) baseParams.set("ship", ship);
 
   // Filters-only QS for the export link (server export ignores paging),
   // including the active tab's status group.
@@ -70,18 +80,19 @@ export default async function PesananPage({
   apiParams.set("limit", String(PAGE_SIZE));
   apiParams.set("offset", String((page - 1) * PAGE_SIZE));
 
-  const [data, subRes] = await Promise.all([
+  const [data, subRes, canSchedule] = await Promise.all([
     serverApi<{
       orders: Order[];
       total: number;
       status_counts?: Record<string, number>;
     }>(`/api/v1/orders?${apiParams.toString()}`),
     serverApi<{ subscription: Subscription }>("/api/v1/subscription"),
+    hasFeature("delivery_date"),
   ]);
   const orders = data?.orders ?? [];
   const total = data?.total ?? orders.length;
   const counts = data?.status_counts ?? {};
-  const isFiltered = Boolean(q || paymentStatus);
+  const isFiltered = Boolean(q || paymentStatus || ship);
   const sub = subRes?.subscription;
   const orderQuota = sub?.quotas?.orders;
   const isOrderCapped = !!orderQuota && orderQuota.limit > 0;
@@ -96,6 +107,14 @@ export default async function PesananPage({
   const tabHref = (key: string) => {
     const p = new URLSearchParams(baseParams);
     p.set("tab", key);
+    return `/orders?${p.toString()}`;
+  };
+
+  const shipHref = (key: string) => {
+    const p = new URLSearchParams(baseParams);
+    p.set("tab", activeTab.key);
+    if (key) p.set("ship", key);
+    else p.delete("ship");
     return `/orders?${p.toString()}`;
   };
 
@@ -162,12 +181,32 @@ export default async function PesananPage({
         </div>
       </div>
 
+      {canSchedule && (
+        <nav aria-label="Filter tanggal kirim" className="mb-4 flex flex-wrap gap-2">
+          {SHIP_DAYS.map((d) => (
+            <Link
+              key={d.key}
+              href={shipHref(d.key)}
+              aria-current={d.key === ship ? "true" : undefined}
+              className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm ${
+                d.key === ship
+                  ? "border-brand-600 bg-brand-50 font-semibold text-brand-700"
+                  : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
+              }`}
+            >
+              {d.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {/* Search + payment filter (status comes from the tabs above) */}
       <form
         method="GET"
         className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center"
       >
         <input type="hidden" name="tab" value={activeTab.key} />
+        {ship && <input type="hidden" name="ship" value={ship} />}
         <div className="flex-1">
           <Input
             name="q"
@@ -190,7 +229,7 @@ export default async function PesananPage({
             Filter
           </Button>
           {isFiltered && (
-            <Link href={tabHref(activeTab.key)}>
+            <Link href={`/orders?tab=${activeTab.key}`}>
               <Button type="button" size="md" variant="ghost">
                 Reset
               </Button>

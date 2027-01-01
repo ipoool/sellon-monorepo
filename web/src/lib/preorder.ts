@@ -17,6 +17,17 @@ export function formatDay(day: string, month: "long" | "short" = "long"): string
   });
 }
 
+/** How an order's ship date reads; "" when it has none. */
+export function shipDateLabel(o: {
+  ship_date?: string;
+  ship_date_chosen?: boolean;
+}): string {
+  if (!o.ship_date) return "";
+  return o.ship_date_chosen
+    ? `Tanggal kirim ${formatDay(o.ship_date)}`
+    : `Pre-order, dikirim mulai ${formatDay(o.ship_date)}`;
+}
+
 /** The latest of the lines' ship dates, "" when nothing is on pre-order. */
 export function latestShipDate(
   lines: readonly { preorder_ship_date?: string }[],

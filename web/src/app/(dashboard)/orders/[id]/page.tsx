@@ -27,7 +27,7 @@ import { OrderSellerNotes } from "@/components/dashboard/order-seller-notes";
 import { getMe } from "@/lib/server-auth";
 import { serverApi } from "@/lib/server-api";
 import { formatRupiah, formatDateTimeID } from "@/lib/format";
-import { formatDay } from "@/lib/preorder";
+import { shipDateLabel } from "@/lib/preorder";
 import { paymentMethodLabel } from "@/lib/payment";
 import type {
   OrderDetail,
@@ -147,9 +147,10 @@ export default async function OrderDetailPage({
               <Badge variant={paymentBadge[order.payment_status].variant}>
                 Pembayaran: {paymentBadge[order.payment_status].label}
               </Badge>
-              {order.is_preorder && order.ship_date && (
+              {order.ship_date && (
                 <Badge variant="brand">
-                  Pre-order, kirim mulai {formatDay(order.ship_date)}
+                  {order.is_preorder && order.ship_date_chosen ? "Pre-order. " : ""}
+                  {shipDateLabel(order)}
                 </Badge>
               )}
               {order.cancellation_reason && (

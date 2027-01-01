@@ -54,10 +54,14 @@ func toPublicPreorder(p *repository.Product, now time.Time) *publicPreorderDTO {
 	}
 }
 
-// preorderEmailLine is appended to the item list in both order emails.
-func preorderEmailLine(o *repository.Order) string {
-	if !o.IsPreorder || o.ShipDate == nil {
+// shipDateEmailLine is appended to the item list in both order emails.
+func shipDateEmailLine(o *repository.Order) string {
+	switch {
+	case o.ShipDate == nil:
 		return ""
+	case o.ShipDateChosen:
+		return "\n\nTanggal kirim: " + email.FormatIndoDate(*o.ShipDate)
+	default:
+		return "\n\nPre-order: dikirim mulai " + email.FormatIndoDate(*o.ShipDate)
 	}
-	return "\n\nPre-order: dikirim mulai " + email.FormatIndoDate(*o.ShipDate)
 }

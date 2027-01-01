@@ -85,6 +85,7 @@ type orderListItemDTO struct {
 	ReviewReason     string `json:"review_reason,omitempty"`
 	IsPreorder       bool   `json:"is_preorder"`
 	ShipDate         string `json:"ship_date"` // YYYY-MM-DD, "" when unset
+	ShipDateChosen   bool   `json:"ship_date_chosen"`
 	CreatedAt        string `json:"created_at"`
 }
 
@@ -170,6 +171,7 @@ type orderDetailDTO struct {
 	Notes              string            `json:"notes"`
 	IsPreorder         bool              `json:"is_preorder"`
 	ShipDate           string            `json:"ship_date"` // YYYY-MM-DD, "" when unset
+	ShipDateChosen     bool              `json:"ship_date_chosen"`
 	SellerNotes        string            `json:"seller_notes"`
 	PaymentURL         string            `json:"payment_url"`
 	PaidAt             *string           `json:"paid_at"`
@@ -196,6 +198,17 @@ type orderDetailDTO struct {
 
 func formatTime(t interface{ Format(string) string }) string {
 	return t.Format("2006-01-02T15:04:05Z07:00")
+}
+
+// shipDayFilter turns ?ship=today|tomorrow into a WIB calendar day.
+func shipDayFilter(v string, now time.Time) string {
+	switch v {
+	case "today":
+		return now.In(wib).Format(time.DateOnly)
+	case "tomorrow":
+		return now.In(wib).AddDate(0, 0, 1).Format(time.DateOnly)
+	}
+	return ""
 }
 
 // GET /api/v1/orders?q=&status=&payment_status=
@@ -234,6 +247,7 @@ func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 		Statuses:      statuses,
 		PaymentStatus: q.Get("payment_status"),
 		NeedsReview:   q.Get("needs_review") == "1" || q.Get("needs_review") == "true",
+		ShipDate:      shipDayFilter(q.Get("ship"), time.Now()),
 		Limit:         limit,
 		Offset:        offset,
 	})
@@ -252,7 +266,7 @@ func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 			Courier:      o.Courier,
 			CustomerName: o.CustomerName, CustomerWhatsApp: o.CustomerWhatsApp, CustomerCity: o.CustomerCity,
 			NeedsReview: o.NeedsReview, ReviewReason: o.ReviewReason,
-			IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate),
+			IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate), ShipDateChosen: o.ShipDateChosen,
 			CreatedAt: o.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		})
 	}
@@ -285,6 +299,7 @@ func (h *OrderHandler) Export(w http.ResponseWriter, r *http.Request) {
 		Statuses:      statuses,
 		PaymentStatus: q.Get("payment_status"),
 		NeedsReview:   q.Get("needs_review") == "1" || q.Get("needs_review") == "true",
+		ShipDate:      shipDayFilter(q.Get("ship"), time.Now()),
 	}
 
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -296,7 +311,7 @@ func (h *OrderHandler) Export(w http.ResponseWriter, r *http.Request) {
 	_ = cw.Write([]string{
 		"No. Order", "Tanggal", "Status", "Pembayaran", "Metode",
 		"Pembeli", "WhatsApp", "Kota", "Kurir",
-		"Subtotal (Rp)", "Ongkir (Rp)", "Total (Rp)", "Mulai Kirim",
+		"Subtotal (Rp)", "Ongkir (Rp)", "Total (Rp)", "Tanggal Kirim",
 	})
 
 	// Page past the repo's 1000-row cap instead of silently truncating. Bounded
@@ -469,7 +484,7 @@ func orderDetailToDTO(o *repository.Order, items []orderItemDTO) orderDetailDTO 
 		CustomerEmail:   o.CustomerEmail,
 		CustomerAddress: o.CustomerAddress, CustomerCity: o.CustomerCity,
 		Notes: o.Notes, SellerNotes: o.SellerNotes, PaymentURL: o.PaymentURL,
-		IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate),
+		IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate), ShipDateChosen: o.ShipDateChosen,
 		PaidAt: paid, ShippedAt: shipped, CompletedAt: completed, CancelledAt: cancelled,
 		CancellationReason: o.CancellationReason,
 		RefundAmountCents:  o.RefundAmountCents,
