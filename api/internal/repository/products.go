@@ -50,6 +50,11 @@ type Product struct {
 	// (digital + course). nil = unlimited; otherwise the remaining quantity,
 	// decremented per order like stock. Physical products use Stock instead.
 	DigitalStockLimit *int
+	// Pre-order window (physical only). Dates are WIB calendar days stored at
+	// UTC midnight; both are set whenever PreorderEnabled is true.
+	PreorderEnabled   bool
+	PreorderCloseDate *time.Time
+	PreorderShipDate  *time.Time
 	// PDF preview of a digital deliverable (migration 0119). PDFPreviewURL
 	// is the generated pages-only object; empty until one was produced.
 	PDFPreviewEnabled    bool
@@ -92,6 +97,7 @@ const productColumns = `id, store_id, category_id, name, slug, description, pric
 	takeaway_enabled, takeaway_charge_cents, takeaway_material_id,
 	access_validity_value, access_validity_unit,
 	digital_stock_limit,
+	preorder_enabled, preorder_close_date, preorder_ship_date,
 	pdf_preview_enabled, pdf_preview_pages, pdf_preview_url, pdf_preview_source, pdf_preview_total_pages,
 	created_at, updated_at`
 
@@ -105,6 +111,7 @@ func scanProduct(row pgx.Row, p *Product) error {
 		&p.TakeawayEnabled, &p.TakeawayChargeCents, &p.TakeawayMaterialID,
 		&p.AccessValidityValue, &p.AccessValidityUnit,
 		&p.DigitalStockLimit,
+		&p.PreorderEnabled, &p.PreorderCloseDate, &p.PreorderShipDate,
 		&p.PDFPreviewEnabled, &p.PDFPreviewPages, &p.PDFPreviewURL, &p.PDFPreviewSource, &p.PDFPreviewTotalPages,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
@@ -313,6 +320,9 @@ type SaveProductInput struct {
 	AccessValidityValue int
 	AccessValidityUnit  string
 	DigitalStockLimit   *int
+	PreorderEnabled     bool
+	PreorderCloseDate   *time.Time
+	PreorderShipDate    *time.Time
 }
 
 func (r *ProductRepo) Create(ctx context.Context, in SaveProductInput) (*Product, error) {
@@ -324,9 +334,10 @@ func (r *ProductRepo) Create(ctx context.Context, in SaveProductInput) (*Product
 		                     product_type, digital_delivery_url, digital_file_url, digital_instructions, gtin,
 		                     takeaway_enabled, takeaway_charge_cents, takeaway_material_id,
 		                     access_validity_value, access_validity_unit, digital_stock_limit,
-		                     compare_at_price_cents)
+		                     compare_at_price_cents,
+		                     preorder_enabled, preorder_close_date, preorder_ship_date)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-		        $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+		        $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)
 		RETURNING ` + productColumns
 	var p Product
 	if err := scanProduct(r.pool.QueryRow(ctx, q,
@@ -338,6 +349,7 @@ func (r *ProductRepo) Create(ctx context.Context, in SaveProductInput) (*Product
 		in.AccessValidityValue, in.AccessValidityUnit,
 		in.DigitalStockLimit,
 		in.CompareAtPriceCents,
+		in.PreorderEnabled, in.PreorderCloseDate, in.PreorderShipDate,
 	), &p); err != nil {
 		return nil, err
 	}
@@ -365,6 +377,7 @@ func (r *ProductRepo) Update(ctx context.Context, id uuid.UUID, in SaveProductIn
 		    access_validity_unit = $26,
 		    digital_stock_limit = $27,
 		    compare_at_price_cents = $28,
+		    preorder_enabled = $29, preorder_close_date = $30, preorder_ship_date = $31,
 		    updated_at = now()
 		WHERE id = $1 AND store_id = $2
 		RETURNING ` + productColumns
@@ -378,6 +391,7 @@ func (r *ProductRepo) Update(ctx context.Context, id uuid.UUID, in SaveProductIn
 		in.AccessValidityValue, in.AccessValidityUnit,
 		in.DigitalStockLimit,
 		in.CompareAtPriceCents,
+		in.PreorderEnabled, in.PreorderCloseDate, in.PreorderShipDate,
 	), &p); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrProductNotFound

@@ -99,6 +99,7 @@ export function KioskOptionSheet({
       photo_url: product.photo_urls?.[0],
       product_type: product.product_type ?? "physical",
       available_stock: stock,
+      preorder_ship_date: product.preorder?.ship_date,
       selected_options: selectedOptions.length ? selectedOptions : undefined,
     });
     onClose();

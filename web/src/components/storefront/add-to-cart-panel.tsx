@@ -14,7 +14,9 @@ import { waLink } from "@/lib/whatsapp";
 import { trackAddToCart } from "@/lib/meta-pixel";
 import { cn } from "@/lib/utils";
 import type { ModifierGroup, SelectedOption } from "@/lib/types";
+import type { PublicPreorder } from "@/lib/preorder";
 import { useCart, type CartItem } from "./cart-context";
+import { PreorderInfo } from "./preorder-note";
 
 type StorefrontVariant = {
   id: string;
@@ -42,6 +44,7 @@ type Props = {
     // track_stock=true → `stock` is a finite quantity to enforce (physical, or a
     // capped non-physical product where `stock` is the remaining quota).
     track_stock?: boolean;
+    preorder?: PublicPreorder;
   };
   variants?: StorefrontVariant[];
   modifiers?: ModifierGroup[];
@@ -165,6 +168,7 @@ export function AddToCartPanel({
       photo_url: product.photo_urls?.[0],
       product_type: product.product_type ?? "physical",
       available_stock: availableStock === Number.MAX_SAFE_INTEGER ? 0 : availableStock,
+      preorder_ship_date: product.preorder?.ship_date,
       selected_options: selected_options.length > 0 ? selected_options : undefined,
     };
   }
@@ -251,6 +255,8 @@ export function AddToCartPanel({
           buka kembali.
         </div>
       ) : null}
+
+      <PreorderInfo preorder={product.preorder} className="mt-3" />
 
       {/* Variant picker */}
       {product.has_variants && variants.length > 0 && (
@@ -367,7 +373,7 @@ export function AddToCartPanel({
 
       {tracked && availableStock > 0 && availableStock <= 5 && (
         <p className="mt-2 text-xs font-medium text-warning">
-          {isNonPhysical
+          {isNonPhysical || product.preorder
             ? `Sisa kuota tinggal ${availableStock}`
             : `Sisa stok tinggal ${availableStock} pcs`}
         </p>

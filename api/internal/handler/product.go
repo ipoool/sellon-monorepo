@@ -159,6 +159,9 @@ type productDTO struct {
 	AccessValidityValue  int          `json:"access_validity_value"`
 	AccessValidityUnit   string       `json:"access_validity_unit"`
 	DigitalStockLimit    *int         `json:"digital_stock_limit"`
+	PreorderEnabled      bool         `json:"preorder_enabled"`
+	PreorderCloseDate    string       `json:"preorder_close_date"` // YYYY-MM-DD, "" when off
+	PreorderShipDate     string       `json:"preorder_ship_date"`
 	Variants             []variantDTO `json:"variants"`
 	// VariantsCount + VariantsStock are list-only aggregates so the dashboard
 	// "Stok" column can show "N varian · stok M" instead of the parent's
@@ -265,6 +268,9 @@ func toProductDTO(p *repository.Product, variants []repository.Variant) productD
 		AccessValidityValue:  p.AccessValidityValue,
 		AccessValidityUnit:   p.AccessValidityUnit,
 		DigitalStockLimit:    p.DigitalStockLimit,
+		PreorderEnabled:      p.PreorderEnabled,
+		PreorderCloseDate:    dateOnly(p.PreorderCloseDate),
+		PreorderShipDate:     dateOnly(p.PreorderShipDate),
 		Variants:             vDTOs,
 		CreatedAt:            p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
@@ -629,6 +635,10 @@ type productInput struct {
 	AccessValidityValue int      `json:"access_validity_value"`
 	AccessValidityUnit  string   `json:"access_validity_unit"`
 	DigitalStockLimit   *int     `json:"digital_stock_limit"`
+	// Pre-order (physical only): WIB calendar days as YYYY-MM-DD.
+	PreorderEnabled   bool   `json:"preorder_enabled"`
+	PreorderCloseDate string `json:"preorder_close_date"`
+	PreorderShipDate  string `json:"preorder_ship_date"`
 	// PDF preview of the uploaded deliverable (digital only). Pages is how
 	// many leading pages a buyer may read before paying.
 	PDFPreviewEnabled bool               `json:"pdf_preview_enabled"`
@@ -873,6 +883,18 @@ func (in productInput) sanitize() (repository.SaveProductInput, error) {
 		}
 	}
 
+	// Pre-order is about a parcel leaving on a date, so only physical products
+	// can carry it. Switched off means both dates are cleared.
+	preorder := in.PreorderEnabled && productType == "physical"
+	var preorderClose, preorderShip *time.Time
+	if preorder {
+		var err error
+		preorderClose, preorderShip, err = parsePreorderDates(in.PreorderCloseDate, in.PreorderShipDate)
+		if err != nil {
+			return repository.SaveProductInput{}, err
+		}
+	}
+
 	return repository.SaveProductInput{
 		CategoryID: categoryID,
 		Name:       in.Name, Slug: in.Slug, Description: in.Description,
@@ -892,6 +914,9 @@ func (in productInput) sanitize() (repository.SaveProductInput, error) {
 		AccessValidityValue: validityValue,
 		AccessValidityUnit:  validityUnit,
 		DigitalStockLimit:   stockLimit,
+		PreorderEnabled:     preorder,
+		PreorderCloseDate:   preorderClose,
+		PreorderShipDate:    preorderShip,
 	}, nil
 }
 
@@ -1357,6 +1382,9 @@ func (h *ProductHandler) Duplicate(w http.ResponseWriter, r *http.Request) {
 		TakeawayMaterialID:  src.TakeawayMaterialID,
 		AccessValidityValue: src.AccessValidityValue,
 		AccessValidityUnit:  src.AccessValidityUnit,
+		PreorderEnabled:     src.PreorderEnabled,
+		PreorderCloseDate:   src.PreorderCloseDate,
+		PreorderShipDate:    src.PreorderShipDate,
 		// GTIN is deliberately NOT copied — a barcode must identify exactly one
 		// product or the POS scanner becomes ambiguous.
 	}

@@ -6,6 +6,7 @@ import { Check, Minus, Plus, ShieldCheck } from "lucide-react";
 import { CartProvider, useCart, type CartItem } from "@/components/storefront/cart-context";
 import { CheckoutWizard } from "@/components/storefront/checkout-wizard";
 import { PdfPreviewButton } from "@/components/storefront/pdf-preview-dialog";
+import { PreorderInfo, PreorderTag } from "@/components/storefront/preorder-note";
 import { formatRupiah } from "@/lib/format";
 import { trackAddToCart } from "@/lib/meta-pixel";
 import { readAttribution, sendPageEvent } from "@/lib/sales-page-client";
@@ -148,6 +149,7 @@ function OrderFormInner({ section, products, store, payment, page, mode, dark }:
       photo_url: product.photo_urls?.[0],
       product_type: product.product_type ?? "physical",
       available_stock: stock,
+      preorder_ship_date: product.preorder?.ship_date,
       selected_options: selectedOptions.length ? selectedOptions : undefined,
     };
     const cur = items[0];
@@ -234,7 +236,11 @@ function OrderFormInner({ section, products, store, payment, page, mode, dark }:
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{p.name}</span>
-                    {out && <span className="text-xs text-neutral-500">Stok habis</span>}
+                    {p.preorder ? (
+                      <PreorderTag preorder={p.preorder} />
+                    ) : (
+                      out && <span className="text-xs text-neutral-500">Stok habis</span>
+                    )}
                   </span>
                   <span className="text-right">
                     {!!p.compare_at_price_cents && p.compare_at_price_cents > p.price_cents && (
@@ -265,6 +271,8 @@ function OrderFormInner({ section, products, store, payment, page, mode, dark }:
             </div>
           </div>
         )}
+
+        <PreorderInfo preorder={product?.preorder} className="mt-3" />
 
         {product?.preview_pdf_url && (
           <div className="mt-3">

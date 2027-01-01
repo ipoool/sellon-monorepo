@@ -223,6 +223,10 @@ type publicProductDTO struct {
 	// lets the storefront's existing sold-out/badge logic work for capped digital
 	// products by treating Stock as the remaining quota.
 	TrackStock bool `json:"track_stock"`
+	// Preorder is set while the product is sold as pre-order. Once its window
+	// closes, Stock (and every variant's) is reported as 0 so no surface can
+	// offer it, whatever label it shows.
+	Preorder *publicPreorderDTO `json:"preorder,omitempty"`
 	// Variants is populated only by the list endpoint (GetStore) for products
 	// with has_variants=true, so the self-order kiosk can pick a variant inline
 	// without a per-product detail fetch. Omitted for non-variant products.
@@ -490,6 +494,14 @@ func paymentMethodLabel(code string) string {
 	}
 }
 
+// variantStock hides a variant's stock once the product's PO has closed.
+func (d publicProductDTO) variantStock(stock int) int {
+	if d.Preorder != nil && d.Preorder.Closed {
+		return 0
+	}
+	return stock
+}
+
 func toPublicProduct(p *repository.Product) publicProductDTO {
 	categoryID := ""
 	if p.CategoryID != nil {
@@ -520,6 +532,9 @@ func toPublicProduct(p *repository.Product) publicProductDTO {
 		IsFeatured: p.IsFeatured, HasVariants: p.HasVariants,
 		ProductType: productType,
 		TrackStock:  trackStock,
+	}
+	if dto.Preorder = toPublicPreorder(p, time.Now()); dto.Preorder != nil && dto.Preorder.Closed {
+		dto.Stock = 0
 	}
 	if productType == "digital" && p.PDFPreviewEnabled && p.PDFPreviewURL != "" {
 		dto.PreviewPDFURL = p.PDFPreviewURL
@@ -575,7 +590,7 @@ func (h *StorefrontHandler) GetStore(w http.ResponseWriter, r *http.Request) {
 			for _, v := range vs {
 				vOut = append(vOut, publicVariantDTO{
 					ID: v.ID.String(), Name: v.Name,
-					PriceCents: v.PriceCents, Stock: v.Stock,
+					PriceCents: v.PriceCents, Stock: dto.variantStock(v.Stock),
 				})
 			}
 			dto.Variants = vOut
@@ -648,11 +663,12 @@ func (h *StorefrontHandler) GetProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	vRows, _ := h.variants.ListByProduct(r.Context(), p.ID)
+	productOut := toPublicProduct(p)
 	vOut := make([]publicVariantDTO, 0, len(vRows))
 	for _, v := range vRows {
 		vOut = append(vOut, publicVariantDTO{
 			ID: v.ID.String(), Name: v.Name,
-			PriceCents: v.PriceCents, Stock: v.Stock,
+			PriceCents: v.PriceCents, Stock: productOut.variantStock(v.Stock),
 		})
 	}
 
@@ -684,7 +700,7 @@ func (h *StorefrontHandler) GetProduct(w http.ResponseWriter, r *http.Request) {
 
 	response.JSON(w, http.StatusOK, map[string]any{
 		"store":     storeDTO,
-		"product":   toPublicProduct(p),
+		"product":   productOut,
 		"variants":  vOut,
 		"modifiers": modOut,
 		"payment":   h.buildPaymentDTO(r.Context(), store.ID),
@@ -975,6 +991,14 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 			response.Error(w, http.StatusBadRequest, "produk "+p.Name+" tidak tersedia")
 			return
 		}
+		if p.PreorderClosed(time.Now()) {
+			response.Error(w, http.StatusConflict, "pre-order "+p.Name+" sudah ditutup")
+			return
+		}
+		var preorderShip *time.Time
+		if p.PreorderEnabled {
+			preorderShip = p.PreorderShipDate
+		}
 
 		// If product has variants, variant_id is required and price/stock
 		// come from the variant. Otherwise fall back to product fields.
@@ -1061,6 +1085,7 @@ func (h *StorefrontHandler) CreateOrder(w http.ResponseWriter, r *http.Request) 
 			ProductType:       p.ProductType,
 			DigitalStockLimit: p.DigitalStockLimit,
 			Modifiers:         optionSnaps,
+			PreorderShipDate:  preorderShip,
 		})
 	}
 
@@ -1370,7 +1395,7 @@ func (h *StorefrontHandler) emailNewOrderToSeller(
 		CustomerName:      order.CustomerName,
 		CustomerWA:        order.CustomerWhatsApp,
 		TotalCents:        order.TotalCents,
-		ItemSummary:       orderItemLines(items),
+		ItemSummary:       orderItemLines(items) + preorderEmailLine(order),
 		PaymentMethod:     order.PaymentMethod,
 		OrderDashboardURL: dashURL,
 	})
@@ -1403,7 +1428,7 @@ func (h *StorefrontHandler) emailOrderCreatedToBuyer(
 		OrderNumber:   order.OrderNumber,
 		CustomerName:  order.CustomerName,
 		TotalCents:    order.TotalCents,
-		ItemSummary:   orderItemLines(items),
+		ItemSummary:   orderItemLines(items) + preorderEmailLine(order),
 		PaymentMethod: order.PaymentMethod,
 		OrderURL:      orderURL,
 	})
@@ -1678,6 +1703,8 @@ func (h *StorefrontHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 			"payment_proof_note": order.PaymentProofNote,
 			"created_at":         order.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 			"payment_expires_at": paymentExpiresAt,
+			"is_preorder":        order.IsPreorder,
+			"ship_date":          dateOnly(order.ShipDate),
 			"items":              itemsOut,
 		},
 		"bank_accounts": banksOut,

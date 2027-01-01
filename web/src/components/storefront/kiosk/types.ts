@@ -1,6 +1,8 @@
 // Shared types for the kiosk fast-checkout. Mirror the public storefront API
 // shapes (GetStore product list + payment DTO).
 
+import type { PublicPreorder } from "@/lib/preorder";
+
 export type KioskVariant = {
   id: string;
   name: string;
@@ -33,6 +35,7 @@ export type KioskProduct = {
   has_variants?: boolean;
   variants?: KioskVariant[];
   modifiers?: KioskModifierGroup[];
+  preorder?: PublicPreorder;
 };
 
 // Subset of the public payment DTO the kiosk needs to decide how to collect

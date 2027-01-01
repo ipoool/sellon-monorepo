@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
+import { formatDay } from "@/lib/preorder";
 import { formatRupiah, formatDateTimeID } from "@/lib/format";
 import {
   TABLE_PAGE_SIZE,
@@ -82,6 +83,11 @@ export function OrdersTable({ orders, page, total }: Props) {
                 <Badge variant={paymentBadge[o.payment_status].variant}>
                   {paymentBadge[o.payment_status].label}
                 </Badge>
+                {o.is_preorder && o.ship_date && (
+                  <Badge variant="brand">
+                    PO · kirim {formatDay(o.ship_date, "short")}
+                  </Badge>
+                )}
                 {o.needs_review && (
                   <Badge variant="warning" title={o.review_reason || "Perlu dicek"}>
                     Perlu dicek
@@ -130,6 +136,11 @@ export function OrdersTable({ orders, page, total }: Props) {
                     <Badge variant={statusBadge[o.status].variant}>
                       {statusBadge[o.status].label}
                     </Badge>
+                    {o.is_preorder && o.ship_date && (
+                      <Badge variant="brand">
+                        PO · kirim {formatDay(o.ship_date, "short")}
+                      </Badge>
+                    )}
                     {o.needs_review && (
                       <Badge variant="warning" title={o.review_reason || "Perlu dicek"}>
                         Perlu dicek

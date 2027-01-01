@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { Markdown } from "@/components/ui/markdown";
+import { PreorderInfo } from "@/components/storefront/preorder-note";
 import { formatRupiah } from "@/lib/format";
 import { trackLead, trackViewContent } from "@/lib/meta-pixel";
 import {
@@ -557,6 +558,7 @@ function Offer({ s, ctx, dark }: { s: Extract<SalesSection, { type: "offer" }>; 
               <span className="rounded-md bg-danger/10 px-2 py-0.5 text-xs font-bold text-danger">Hemat {off}%</span>
             )}
           </div>
+          <PreorderInfo preorder={p.preorder} />
           {s.bullets.filter(Boolean).length > 0 && (
             <ul className="flex flex-col gap-2">
               {s.bullets.filter(Boolean).map((b, i) => (
@@ -604,6 +606,7 @@ function ProductDetail({ s, ctx, dark }: { s: Extract<SalesSection, { type: "pro
             </span>
             {off > 0 && <span className="rounded-md bg-danger/10 px-2 py-0.5 text-xs font-bold text-danger">Hemat {off}%</span>}
           </div>
+          <PreorderInfo preorder={p.preorder} />
           {s.show_description && p.description && (
             <p className={cn("whitespace-pre-line text-sm leading-relaxed @2xl:text-base", dark ? "text-neutral-300" : "text-neutral-700")}>
               {p.description}

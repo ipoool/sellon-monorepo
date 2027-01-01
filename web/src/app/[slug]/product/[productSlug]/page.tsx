@@ -12,6 +12,7 @@ import { ProductDescription } from "@/components/storefront/product-description"
 import { MetaViewContent } from "@/components/storefront/meta-view-content";
 import { BuyerShareButton } from "@/components/storefront/buyer-share-button";
 import { ProductPhotoGallery } from "@/components/storefront/product-photo-gallery";
+import type { PublicPreorder } from "@/lib/preorder";
 import { formatRupiah } from "@/lib/format";
 import { ProductPrice } from "@/components/storefront/product-price";
 import { themeStyleForHue } from "@/lib/storefront-theme";
@@ -46,6 +47,7 @@ type Product = {
   // track_stock=true → `stock` is a finite quantity to enforce (physical always;
   // capped non-physical → `stock` is the remaining quota). false → unlimited.
   track_stock?: boolean;
+  preorder?: PublicPreorder;
   // Pages-only PDF the seller lets buyers read before paying (digital).
   preview_pdf_url?: string;
   preview_pages?: number;
@@ -155,7 +157,7 @@ export default async function ProductDetailPage({
   const hideStockBadge = !tracksStock || totalStock >= 9999;
   // Physical shows "Stok"; non-physical (digital/course) shows "Kuota" — same
   // number, the BE tracks it as stock either way.
-  const stockWord = product.product_type === "physical" ? "Stok" : "Kuota";
+  const stockWord = product.product_type === "physical" && !product.preorder ? "Stok" : "Kuota";
   const minPrice = product.has_variants && variants.length > 0
     ? Math.min(...variants.map((v) => v.price_cents))
     : product.price_cents;
@@ -220,8 +222,13 @@ export default async function ProductDetailPage({
                 </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
+                    {product.preorder && (
+                      <Badge variant="brand">Pre-order</Badge>
+                    )}
                     {!hideStockBadge &&
-                      (totalStock > 0 ? (
+                      (product.preorder?.closed ? (
+                        <Badge variant="warning">PO ditutup</Badge>
+                      ) : totalStock > 0 ? (
                         <Badge variant="success">{stockWord} {totalStock}</Badge>
                       ) : (
                         <Badge variant="warning">{stockWord} habis</Badge>
@@ -270,6 +277,7 @@ export default async function ProductDetailPage({
                     photo_urls: product.photo_urls,
                     product_type: product.product_type,
                     track_stock: product.track_stock,
+                    preorder: product.preorder,
                   }}
                   variants={variants}
                   modifiers={modifiers}

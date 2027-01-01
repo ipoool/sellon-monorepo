@@ -37,6 +37,8 @@ export function CartNotices({ className }: { className?: string }) {
                     — harga diperbarui dari {formatRupiah(n.old_price_cents)} jadi{" "}
                     {formatRupiah(n.new_price_cents)}
                   </>
+                ) : n.kind === "preorder_closed" ? (
+                  <>— pre-ordernya sudah ditutup</>
                 ) : n.kind === "stock" ? (
                   n.available_stock > 0 ? (
                     <>— jumlah disesuaikan, sisa stok {n.available_stock}</>

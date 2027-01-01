@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -90,6 +91,16 @@ func (h *StorefrontHandler) MetaFeed(w http.ResponseWriter, r *http.Request) {
 		if p.Stock > 0 {
 			avail = "in stock"
 		}
+		// Meta requires availability_date alongside "preorder".
+		availDate := ""
+		if po := toPublicPreorder(p, time.Now()); po != nil {
+			switch {
+			case po.Closed:
+				avail = "out of stock"
+			case p.Stock > 0:
+				avail, availDate = "preorder", po.ShipDate
+			}
+		}
 		desc := strings.TrimSpace(p.Description)
 		if desc == "" {
 			desc = p.Name
@@ -115,6 +126,9 @@ func (h *StorefrontHandler) MetaFeed(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		b.WriteString("      <g:availability>" + avail + "</g:availability>\n")
+		if availDate != "" {
+			b.WriteString("      <g:availability_date>" + availDate + "T00:00+0700</g:availability_date>\n")
+		}
 		b.WriteString("      <g:condition>new</g:condition>\n")
 		b.WriteString("      <g:price>" + fmt.Sprintf("%.2f IDR", float64(p.PriceCents)/100) + "</g:price>\n")
 		b.WriteString("      <g:brand>" + metaEsc(brand) + "</g:brand>\n")

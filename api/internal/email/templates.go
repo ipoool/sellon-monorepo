@@ -23,6 +23,9 @@ func formatIndoDate(t time.Time) string {
 	return fmt.Sprintf("%d %s %d", lt.Day(), idMonthsFull[int(lt.Month())], lt.Year())
 }
 
+// FormatIndoDate is formatIndoDate for callers building email payloads.
+func FormatIndoDate(t time.Time) string { return formatIndoDate(t) }
+
 // RenderRupiah formats a cents value into "Rp 1.234.567" with thousand
 // separators. Exported so callers building email payloads can reuse
 // the same formatting that templates use internally.

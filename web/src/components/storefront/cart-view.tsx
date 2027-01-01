@@ -12,6 +12,8 @@ import { formatRupiah } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import { useCart, cartItemKey } from "./cart-context";
 import { CartNotices } from "./cart-notices";
+import { PreorderCartNotice } from "./preorder-note";
+import { formatDay } from "@/lib/preorder";
 
 type Props = {
   storeSlug: string;
@@ -61,6 +63,7 @@ export function CartView({
   return (
     <div className="flex flex-col gap-4">
       <CartNotices />
+      <PreorderCartNotice items={items} />
       <Card className="p-0">
         <ul className="divide-y divide-neutral-100">
           {items.map((it) => {
@@ -107,6 +110,11 @@ export function CartView({
                             .map((o) => o.option_name)
                             .join(" · ")}
                         </p>
+                      )}
+                      {it.preorder_ship_date && (
+                        <Badge variant="brand" className="mt-1.5 text-[10px]">
+                          Pre-order, kirim {formatDay(it.preorder_ship_date, "short")}
+                        </Badge>
                       )}
                       {it.product_type === "digital" && (
                         <Badge variant="brand" className="mt-1.5 text-[10px]">

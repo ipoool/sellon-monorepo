@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock, Info, MessageCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CalendarClock, Clock, Info, MessageCircle } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { PaymentExpiryNotice } from "@/components/storefront/payment-expiry-noti
 import { MetaPurchaseTracker } from "@/components/storefront/meta-purchase-tracker";
 import { SalesPageTrackers } from "@/components/sales-page/sales-page-trackers";
 import { headers } from "next/headers";
+import { formatDay } from "@/lib/preorder";
 import { formatRupiah, formatDateTimeID } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 
@@ -56,6 +57,8 @@ type BuyerOrder = {
   customer_city: string;
   payment_url: string;
   payment_proof_url?: string;
+  is_preorder?: boolean;
+  ship_date?: string;
   created_at: string;
   // Absolute auto-cancel deadline (created_at + ORDER_EXPIRY_HOURS); empty unless
   // the order is still expirable (unpaid, no proof, worker enabled).
@@ -266,6 +269,23 @@ export default async function BuyerOrderPage({
                     keranjang. Total resmi pesanan ini adalah yang tertera di
                     bawah — cek dulu sebelum bayar.
                   </p>
+                </div>
+              </div>
+            )}
+
+            {order.is_preorder && order.ship_date &&
+              ["pending", "confirmed", "processing"].includes(order.status) && (
+              <div className="mb-6 flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm">
+                <CalendarClock className="mt-0.5 size-5 shrink-0 text-brand-600" aria-hidden />
+                <div>
+                  <p className="font-medium text-neutral-900">
+                    Pre-order, dikirim mulai {formatDay(order.ship_date)}
+                  </p>
+                  {order.items.length > 1 && (
+                    <p className="mt-0.5 text-neutral-600">
+                      Semua barang di pesanan ini dikirim bersamaan.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

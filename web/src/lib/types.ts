@@ -151,6 +151,10 @@ export type Product = {
   // Non-physical sales cap ("kuota"): null/undefined = unlimited; otherwise the
   // remaining sellable quantity (decrements per order, sold out at 0).
   digital_stock_limit?: number | null;
+  /** Pre-order (physical only). Dates are WIB days, YYYY-MM-DD; "" when off. */
+  preorder_enabled?: boolean;
+  preorder_close_date?: string;
+  preorder_ship_date?: string;
   variants?: Variant[];
   // Aggregates surfaced by the list endpoint when has_variants=true so the
   // dashboard "Stok" column reflects per-variant edits. Zero otherwise.
@@ -503,6 +507,9 @@ export type Order = {
   // Set when an offline-synced order overdrew stock — surfaced for review.
   needs_review?: boolean;
   review_reason?: string;
+  is_preorder?: boolean;
+  /** First day the parcel leaves, YYYY-MM-DD; "" when not scheduled. */
+  ship_date?: string;
   created_at: string;
 };
 
@@ -563,6 +570,8 @@ export type OrderDetail = {
   customer_city: string;
   notes: string;
   seller_notes: string;
+  is_preorder?: boolean;
+  ship_date?: string;
   payment_url: string;
   paid_at: string | null;
   shipped_at: string | null;

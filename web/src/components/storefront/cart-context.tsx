@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { PublicPreorder } from "@/lib/preorder";
 import type { SelectedOption } from "@/lib/types";
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
@@ -32,6 +33,8 @@ export type CartItem = {
   available_stock: number;
   // Chosen modifier options. unit_price_cents already includes their deltas.
   selected_options?: SelectedOption[];
+  // Set while the product is on pre-order: first day it can ship (YYYY-MM-DD).
+  preorder_ship_date?: string;
 };
 
 type CartState = {
@@ -44,7 +47,7 @@ type CartState = {
 export type CartNotice = {
   key: string;
   product_name: string;
-  kind: "price" | "stock" | "gone";
+  kind: "price" | "stock" | "gone" | "preorder_closed";
   old_price_cents: number;
   new_price_cents: number;
   available_stock: number;
@@ -87,6 +90,7 @@ type FreshProduct = {
   price_cents?: number;
   stock?: number;
   track_stock?: boolean;
+  preorder?: PublicPreorder;
   variants?: Array<{ id: string; name: string; price_cents: number; stock: number }>;
 };
 
@@ -195,6 +199,9 @@ export function CartProvider({ storeSlug, scope, children }: Props) {
           const patch: Partial<CartItem> = {};
           const type = fresh.product_type ?? it.product_type;
           if (type !== it.product_type) patch.product_type = type;
+          if (fresh.preorder?.ship_date !== it.preorder_ship_date) {
+            patch.preorder_ship_date = fresh.preorder?.ship_date;
+          }
 
           // Price: the variant's price when the line has one, else the
           // product's, plus the modifier deltas already captured on the line.
@@ -245,7 +252,11 @@ export function CartProvider({ storeSlug, scope, children }: Props) {
             found.push({
               key,
               product_name: it.product_name,
-              kind: variantMissing ? "gone" : "stock",
+              kind: fresh.preorder?.closed
+                ? "preorder_closed"
+                : variantMissing
+                  ? "gone"
+                  : "stock",
               old_price_cents: it.unit_price_cents,
               new_price_cents: freshUnit,
               available_stock: freshStock,
@@ -314,7 +325,9 @@ export function CartProvider({ storeSlug, scope, children }: Props) {
           existing.available_stock || existing.qty + item.qty,
         );
         nextItems = prev.items.map((x) =>
-          itemKey(x) === k ? { ...x, qty: newQty } : x,
+          itemKey(x) === k
+            ? { ...x, qty: newQty, preorder_ship_date: item.preorder_ship_date }
+            : x,
         );
       } else {
         // New line — clamp to the cap too (available_stock 0 = unlimited).

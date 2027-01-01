@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { SelfOrderFlow } from "@/components/storefront/self-order-flow";
 import { themeStyleForHue } from "@/lib/storefront-theme";
 import type { PublicBanner } from "@/lib/types";
+import type { PublicPreorder } from "@/lib/preorder";
 
 export const metadata = { title: "Pesan" };
 
@@ -57,7 +58,10 @@ export default async function TableOrderPage({ params }: { params: Promise<{ tok
     fetch(`${apiBase}/api/v1/storefront/${res.store_slug}/banners`, { cache: "no-store" }),
   ]);
   const sf = sfRes.ok ? await sfRes.json() : { store: {}, products: [] };
-  const products: SelfOrderProduct[] = sf.products ?? [];
+  // A pre-order ships weeks later; it has no place on a table's menu.
+  const products: SelfOrderProduct[] = (
+    (sf.products ?? []) as (SelfOrderProduct & { preorder?: PublicPreorder })[]
+  ).filter((p) => !p.preorder);
   const hue: number | undefined = sf.store?.theme_hue;
   const tableBanners: PublicBanner[] = bannersRes.ok
     ? (await bannersRes.json()).table_order ?? []

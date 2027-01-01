@@ -33,6 +33,8 @@ import { cn } from "@/lib/utils";
 import type { CheckoutConfig, CheckoutField } from "@/lib/types";
 import { useCart, cartItemKey } from "./cart-context";
 import { CartNotices } from "./cart-notices";
+import { PreorderCartNotice } from "./preorder-note";
+import { formatDay, latestShipDate } from "@/lib/preorder";
 import { consentForRequest } from "./cookie-consent";
 import { trackInitiateCheckout } from "@/lib/meta-pixel";
 
@@ -748,6 +750,8 @@ export function CheckoutWizard({
   }
   if (items.length === 0) return null; // will redirect via useEffect
 
+  const shipDate = latestShipDate(items);
+
   const visibleSteps: { num: Step; label: string; icon: typeof User }[] = [
     { num: 1, label: "Identitas", icon: User },
     ...(skipShippingStep ? [] : [{ num: 2 as Step, label: "Pengiriman", icon: Truck }]),
@@ -766,6 +770,7 @@ export function CheckoutWizard({
   return (
     <div className="flex flex-col gap-5">
       <CartNotices />
+      <PreorderCartNotice items={items} />
       {acceptingOrdersReason === "order_limit" && (
         <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-neutral-800 sm:flex-row sm:items-center sm:justify-between">
           <p>
@@ -1113,6 +1118,9 @@ export function CheckoutWizard({
                   <InfoRow label="Alamat" value={customerAddress.trim() || "—"} />
                   <InfoRow label="Kota" value={city.trim() || "—"} />
                   <InfoRow label="Kurir" value={courierLabelText} />
+                  {shipDate && (
+                    <InfoRow label="Dikirim mulai" value={formatDay(shipDate)} />
+                  )}
                 </dl>
               </div>
             )}

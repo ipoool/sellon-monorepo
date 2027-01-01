@@ -228,6 +228,18 @@ Three `products.product_type`: `physical` | `digital` | `course`. Non-physical h
   fetched by relative `/api/...` path in production so custom domains stay same-origin.
 - **Access validity ("masa aktif")** — `products.access_validity_value` + `access_validity_unit` (`lifetime`|`week`|`month`|`year`, default lifetime; migration 0094). At mint, `fulfillment.accessExpiry` sets the token's `expires_at` via calendar `AddDate` (lifetime → nil; month/year are calendar-correct, not fixed days). `resolveToken` returns 410 "link sudah kedaluwarsa" past expiry; the viewer/preview show a "masa aktif" badge. Existing tokens keep their issued expiry — no retroactive change.
 
+### Pre-order (PO) products
+
+Physical products only, open to every plan (migration 0121): `products.preorder_enabled` +
+`preorder_close_date` (last order day, inclusive) + `preorder_ship_date`, all WIB calendar days.
+
+- **Product stock is the PO quota**, so the oversell guard and cancel reversal are the ordinary ones.
+- `Product.PreorderClosed` is the one test for "PO is over": `CreateOrder` answers 409, and the
+  public DTO reports stock 0 (variants too) so no storefront surface can offer it.
+- A cart mixing PO and ready items ships as one parcel on the LATEST PO date
+  (`LatestPreorderShipDate`), snapshotted as `orders.is_preorder` + `orders.ship_date`; later
+  product edits never move it. POS orders ignore pre-order.
+
 ### Halaman Jualan (sales pages for ads)
 
 One-page sales sites a seller builds from sections and points ads at: `/{store}/p/{page}`

@@ -5,6 +5,7 @@ import { PrintBar } from "@/components/dashboard/print-bar";
 import { getMe } from "@/lib/server-auth";
 import { serverApi } from "@/lib/server-api";
 import { formatRupiah, formatDateTimeID } from "@/lib/format";
+import { formatDay } from "@/lib/preorder";
 import { paymentMethodLabel } from "@/lib/payment";
 import type { OrderDetail, Store } from "@/lib/types";
 
@@ -130,6 +131,16 @@ export default async function NotaCetakPage({
                   <dt className="text-neutral-600">Kurir</dt>
                   <dd className="font-medium text-neutral-900">
                     {order.courier}
+                  </dd>
+                </div>
+              )}
+              {order.ship_date && (
+                <div className="flex justify-between">
+                  <dt className="text-neutral-600">
+                    {order.is_preorder ? "Kirim mulai (PO)" : "Tanggal kirim"}
+                  </dt>
+                  <dd className="font-medium text-neutral-900">
+                    {formatDay(order.ship_date)}
                   </dd>
                 </div>
               )}

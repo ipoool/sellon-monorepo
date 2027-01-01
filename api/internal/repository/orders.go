@@ -103,8 +103,12 @@ type Order struct {
 	QueueNumber   *int
 	KitchenStatus *string
 	ServingType   string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// IsPreorder + ShipDate snapshot the promise made at checkout: ShipDate
+	// is the first day the parcel leaves (WIB calendar day), nil = as usual.
+	IsPreorder bool
+	ShipDate   *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type OrderItem struct {
@@ -139,6 +143,8 @@ type OrderItemInput struct {
 	// validated + priced by the handler). UnitCents already includes their
 	// price deltas.
 	Modifiers []OptionSnapshot
+	// PreorderShipDate is set when the product was on pre-order at checkout.
+	PreorderShipDate *time.Time
 }
 
 type CreateOrderInput struct {
@@ -299,7 +305,8 @@ func (r *OrderRepo) list(ctx context.Context, f ListOrdersFilter, withCounts boo
 	q := `
 		SELECT id, store_id, order_number, status, payment_status, payment_method,
 		       subtotal_cents, shipping_cents, discount_cents, tax_cents, total_cents, courier,
-		       customer_name, customer_whatsapp, customer_city, needs_review, review_reason, created_at
+		       customer_name, customer_whatsapp, customer_city, needs_review, review_reason,
+		       is_preorder, ship_date, created_at
 		FROM orders
 		WHERE ` + where + `
 		ORDER BY created_at DESC
@@ -317,7 +324,8 @@ func (r *OrderRepo) list(ctx context.Context, f ListOrdersFilter, withCounts boo
 		if err := rows.Scan(
 			&o.ID, &o.StoreID, &o.OrderNumber, &o.Status, &o.PaymentStatus, &o.PaymentMethod,
 			&o.SubtotalCents, &o.ShippingCents, &o.DiscountCents, &o.TaxCents, &o.TotalCents, &o.Courier,
-			&o.CustomerName, &o.CustomerWhatsApp, &o.CustomerCity, &o.NeedsReview, &o.ReviewReason, &o.CreatedAt,
+			&o.CustomerName, &o.CustomerWhatsApp, &o.CustomerCity, &o.NeedsReview, &o.ReviewReason,
+			&o.IsPreorder, &o.ShipDate, &o.CreatedAt,
 		); err != nil {
 			return nil, 0, nil, err
 		}
@@ -444,6 +452,7 @@ func (r *OrderRepo) FindByID(ctx context.Context, storeID, id uuid.UUID) (*Order
 		       o.loyalty_points_redeemed, o.loyalty_discount_cents,
 		       o.tax_cents, o.tax_bps, o.tax_inclusive, o.tracking_consent,
 		       o.change_amount_cents, o.pos_session_id, COALESCE(u.name, u.email, ''),
+		       o.is_preorder, o.ship_date,
 		       o.created_at, o.updated_at
 		FROM orders o
 		LEFT JOIN pos_sessions ps ON ps.id = o.pos_session_id
@@ -463,6 +472,7 @@ func (r *OrderRepo) FindByID(ctx context.Context, storeID, id uuid.UUID) (*Order
 		&o.LoyaltyPointsRedeemed, &o.LoyaltyDiscountCents,
 		&o.TaxCents, &o.TaxBps, &o.TaxInclusive, &o.TrackingConsent,
 		&o.ChangeAmountCents, &o.PosSessionID, &o.CashierName,
+		&o.IsPreorder, &o.ShipDate,
 		&o.CreatedAt, &o.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1169,6 +1179,7 @@ func (r *OrderRepo) FindByOrderNumber(ctx context.Context, storeID uuid.UUID, or
 		       payment_proof_url, payment_proof_note, payment_proof_at,
 		       loyalty_points_redeemed, loyalty_discount_cents,
 		       tax_cents, tax_bps, tax_inclusive,
+		       is_preorder, ship_date,
 		       created_at, updated_at
 		FROM orders WHERE store_id = $1 AND order_number = $2
 	`
@@ -1184,6 +1195,7 @@ func (r *OrderRepo) FindByOrderNumber(ctx context.Context, storeID uuid.UUID, or
 		&o.PaymentProofURL, &o.PaymentProofNote, &o.PaymentProofAt,
 		&o.LoyaltyPointsRedeemed, &o.LoyaltyDiscountCents,
 		&o.TaxCents, &o.TaxBps, &o.TaxInclusive,
+		&o.IsPreorder, &o.ShipDate,
 		&o.CreatedAt, &o.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1507,6 +1519,8 @@ func (r *OrderRepo) Create(ctx context.Context, in CreateOrderInput) (*Order, er
 		source = "storefront"
 	}
 
+	shipDate := LatestPreorderShipDate(in.Items)
+
 	var o Order
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO orders (store_id, customer_id, order_number, status, payment_status,
@@ -1516,13 +1530,15 @@ func (r *OrderRepo) Create(ctx context.Context, in CreateOrderInput) (*Order, er
 		                   customer_address, customer_city,
 		                   notes, table_id, serving_type, kitchen_status, queue_number, queue_date,
 		                   custom_fields, source, tax_cents, tax_bps, tax_inclusive,
-		                   idempotency_key, tracking_consent, sales_page_id, attribution)
+		                   idempotency_key, tracking_consent, sales_page_id, attribution,
+		                   is_preorder, ship_date)
 		VALUES ($1, $2, $3, 'pending', 'unpaid', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-		        $18, $19, $20, $21, $22::date, $23::jsonb, $24, $25, $26, $27, $28, $29, $30, $31::jsonb)
+		        $18, $19, $20, $21, $22::date, $23::jsonb, $24, $25, $26, $27, $28, $29, $30, $31::jsonb, $32, $33)
 		RETURNING id, store_id, order_number, status, payment_status, payment_method,
 		          subtotal_cents, shipping_cents, discount_cents, promo_code, total_cents, courier,
 		          customer_name, customer_whatsapp, customer_email, customer_city, created_at,
-		          queue_number, kitchen_status, serving_type, tax_cents, tax_bps, tax_inclusive
+		          queue_number, kitchen_status, serving_type, tax_cents, tax_bps, tax_inclusive,
+		          is_preorder, ship_date
 	`,
 		in.StoreID, customerID, orderNum,
 		in.PaymentMethod, subtotal, in.ShippingCents, discount,
@@ -1532,11 +1548,13 @@ func (r *OrderRepo) Create(ctx context.Context, in CreateOrderInput) (*Order, er
 		in.TableID, servingType, kitchenStatus, queueNum, queueDate,
 		string(customFields), source, taxCents, in.TaxBps, in.TaxInclusive,
 		idemKey, in.TrackingConsent, in.SalesPageID, attributionArg(in.Attribution),
+		shipDate != nil, shipDate,
 	).Scan(
 		&o.ID, &o.StoreID, &o.OrderNumber, &o.Status, &o.PaymentStatus, &o.PaymentMethod,
 		&o.SubtotalCents, &o.ShippingCents, &o.DiscountCents, &o.PromoCode, &o.TotalCents, &o.Courier,
 		&o.CustomerName, &o.CustomerWhatsApp, &o.CustomerEmail, &o.CustomerCity, &o.CreatedAt,
 		&o.QueueNumber, &o.KitchenStatus, &o.ServingType, &o.TaxCents, &o.TaxBps, &o.TaxInclusive,
+		&o.IsPreorder, &o.ShipDate,
 	); err != nil {
 		// A genuine double-tap (two submits in flight at once) gets past the
 		// handler's pre-read and collides on the partial unique index from

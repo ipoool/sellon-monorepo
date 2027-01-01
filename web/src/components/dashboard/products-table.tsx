@@ -15,7 +15,7 @@ import {
   TABLE_PAGE_SIZE,
   TablePagination,
 } from "@/components/dashboard/table-pagination";
-import { formatRupiah, formatDateID } from "@/lib/format";
+import { formatRupiah, formatDateID, todayWIB } from "@/lib/format";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { humanizeError, showSuccess } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -244,6 +244,11 @@ export function ProductsTable({
                     <Badge variant={statusBadge[p.status].variant}>
                       {statusBadge[p.status].label}
                     </Badge>
+                    {p.preorder_enabled && (
+                      <Badge variant="brand">
+                        {(p.preorder_close_date ?? "") < todayWIB() ? "PO ditutup" : "Pre-order"}
+                      </Badge>
+                    )}
                     {p.product_type === "physical" && !p.has_variants && p.low_stock_threshold > 0 && p.stock <= p.low_stock_threshold && p.stock > 0 && (
                       <Badge variant="warning">Stok rendah</Badge>
                     )}
@@ -369,6 +374,11 @@ export function ProductsTable({
                         <span className="text-neutral-700">{p.variants_count ?? 0} varian · stok {p.variants_stock ?? 0}</span>
                       ) : (
                         <span className="text-neutral-700">{p.stock}</span>
+                      )}
+                      {p.preorder_enabled && (
+                        <Badge variant="brand">
+                          {(p.preorder_close_date ?? "") < todayWIB() ? "PO ditutup" : "Pre-order"}
+                        </Badge>
                       )}
                       {p.product_type === "physical" && !p.has_variants && p.low_stock_threshold > 0 && p.stock <= p.low_stock_threshold && p.stock > 0 && (
                         <Badge variant="warning">Stok rendah</Badge>

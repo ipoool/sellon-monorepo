@@ -16,6 +16,11 @@ import { Switch } from "@/components/ui/switch";
 import { PhotoUploader } from "@/components/dashboard/photo-uploader";
 import { ProductTypeSelector } from "@/components/dashboard/product-type-selector";
 import { NonPhysicalProductForm } from "@/components/dashboard/non-physical-product-form";
+import {
+  PreorderCard,
+  preorderError,
+  type PreorderDraft,
+} from "@/components/dashboard/preorder-card";
 import { cn } from "@/lib/utils";
 import { showError, showSuccess } from "@/lib/toast";
 import type { Category, Material, Product, ProductDiscount, Variant } from "@/lib/types";
@@ -152,6 +157,11 @@ export function ProdukForm({ initial }: Props) {
   const [takeawayMaterialId, setTakeawayMaterialId] = useState<string>(
     initial?.takeaway_material_id ?? "",
   );
+  const [preorder, setPreorder] = useState<PreorderDraft>({
+    enabled: initial?.preorder_enabled ?? false,
+    closeDate: initial?.preorder_close_date ?? "",
+    shipDate: initial?.preorder_ship_date ?? "",
+  });
   // This form renders ONLY physical products — digital + course get their own
   // dedicated form (NonPhysicalProductForm) via the early return below. Keeping
   // isPhysical as a const lets the physical-only section guards stay unchanged.
@@ -190,6 +200,11 @@ export function ProdukForm({ initial }: Props) {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const poError = preorderError(preorder);
+    if (poError) {
+      showError(poError);
+      return;
+    }
     setPending(true);
     const fd = new FormData(e.currentTarget);
     // Variants only apply to physical products.
@@ -248,6 +263,9 @@ export function ProdukForm({ initial }: Props) {
       takeaway_charge_cents:
         isPhysical && takeawayEnabled ? Math.max(0, Math.round(takeawayCharge)) * 100 : 0,
       takeaway_material_id: isPhysical && takeawayEnabled ? takeawayMaterialId : "",
+      preorder_enabled: preorder.enabled,
+      preorder_close_date: preorder.enabled ? preorder.closeDate : "",
+      preorder_ship_date: preorder.enabled ? preorder.shipDate : "",
       photo_urls: photoUrls,
       is_featured: fd.get("is_featured") === "on",
       product_type: productType,
@@ -568,7 +586,9 @@ export function ProdukForm({ initial }: Props) {
           </div>
           {isPhysical && (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="stock">Stok {hasVariants ? "" : "*"}</Label>
+              <Label htmlFor="stock">
+                {preorder.enabled ? "Kuota PO" : "Stok"} {hasVariants ? "" : "*"}
+              </Label>
               <Input
                 id="stock"
                 name="stock"
@@ -646,6 +666,8 @@ export function ProdukForm({ initial }: Props) {
           />
         </label>
       </Card>
+
+      <PreorderCard value={preorder} onChange={setPreorder} />
 
       {/* Volume discounts, base recipe, serving type, and product options are
           physical-only concepts — hidden for digital + course products. */}

@@ -83,6 +83,8 @@ type orderListItemDTO struct {
 	CustomerCity     string `json:"customer_city"`
 	NeedsReview      bool   `json:"needs_review"`
 	ReviewReason     string `json:"review_reason,omitempty"`
+	IsPreorder       bool   `json:"is_preorder"`
+	ShipDate         string `json:"ship_date"` // YYYY-MM-DD, "" when unset
 	CreatedAt        string `json:"created_at"`
 }
 
@@ -166,6 +168,8 @@ type orderDetailDTO struct {
 	CustomerAddress    string            `json:"customer_address"`
 	CustomerCity       string            `json:"customer_city"`
 	Notes              string            `json:"notes"`
+	IsPreorder         bool              `json:"is_preorder"`
+	ShipDate           string            `json:"ship_date"` // YYYY-MM-DD, "" when unset
 	SellerNotes        string            `json:"seller_notes"`
 	PaymentURL         string            `json:"payment_url"`
 	PaidAt             *string           `json:"paid_at"`
@@ -248,6 +252,7 @@ func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 			Courier:      o.Courier,
 			CustomerName: o.CustomerName, CustomerWhatsApp: o.CustomerWhatsApp, CustomerCity: o.CustomerCity,
 			NeedsReview: o.NeedsReview, ReviewReason: o.ReviewReason,
+			IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate),
 			CreatedAt: o.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		})
 	}
@@ -291,7 +296,7 @@ func (h *OrderHandler) Export(w http.ResponseWriter, r *http.Request) {
 	_ = cw.Write([]string{
 		"No. Order", "Tanggal", "Status", "Pembayaran", "Metode",
 		"Pembeli", "WhatsApp", "Kota", "Kurir",
-		"Subtotal (Rp)", "Ongkir (Rp)", "Total (Rp)",
+		"Subtotal (Rp)", "Ongkir (Rp)", "Total (Rp)", "Mulai Kirim",
 	})
 
 	// Page past the repo's 1000-row cap instead of silently truncating. Bounded
@@ -319,6 +324,7 @@ func (h *OrderHandler) Export(w http.ResponseWriter, r *http.Request) {
 				strconv.FormatInt(o.SubtotalCents/100, 10),
 				strconv.FormatInt(o.ShippingCents/100, 10),
 				strconv.FormatInt(o.TotalCents/100, 10),
+				dateOnly(o.ShipDate),
 			})
 		}
 		written += len(rows)
@@ -463,6 +469,7 @@ func orderDetailToDTO(o *repository.Order, items []orderItemDTO) orderDetailDTO 
 		CustomerEmail:   o.CustomerEmail,
 		CustomerAddress: o.CustomerAddress, CustomerCity: o.CustomerCity,
 		Notes: o.Notes, SellerNotes: o.SellerNotes, PaymentURL: o.PaymentURL,
+		IsPreorder: o.IsPreorder, ShipDate: dateOnly(o.ShipDate),
 		PaidAt: paid, ShippedAt: shipped, CompletedAt: completed, CancelledAt: cancelled,
 		CancellationReason: o.CancellationReason,
 		RefundAmountCents:  o.RefundAmountCents,

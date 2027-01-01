@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import type { CheckoutWizard } from "@/components/storefront/checkout-wizard";
+import type { PublicPreorder } from "@/lib/preorder";
 import type { CheckoutConfig, ModifierGroup } from "@/lib/types";
 
 /** A product as the public storefront endpoint returns it. */
@@ -16,6 +17,7 @@ export type SPProduct = {
   has_variants: boolean;
   product_type?: "physical" | "digital" | "course";
   track_stock?: boolean;
+  preorder?: PublicPreorder;
   variants?: { id: string; name: string; price_cents: number; stock: number }[];
   modifiers?: ModifierGroup[];
   /** Pages-only PDF the seller lets buyers read before paying (digital). */

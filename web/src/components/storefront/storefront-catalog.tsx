@@ -7,12 +7,14 @@ import { Search, Package, Star, Sparkles, RotateCcw, ShoppingBag, ShoppingCart, 
 
 import { formatRupiah } from "@/lib/format";
 import { ProductPrice } from "./product-price";
+import { PreorderTag } from "./preorder-note";
 import { cn } from "@/lib/utils";
 import { useOptionalCart, cartItemKey } from "@/components/storefront/cart-context";
 import { KioskSplash } from "@/components/storefront/kiosk-splash";
 import { KioskCheckout, useKioskCheckout } from "@/components/storefront/kiosk/kiosk-checkout";
 import type { KioskModifierGroup, KioskVariant, PublicPayment } from "@/components/storefront/kiosk/types";
 import type { LayoutConfig } from "@/lib/types";
+import type { PublicPreorder } from "@/lib/preorder";
 
 export type StorefrontProduct = {
   id: string;
@@ -30,6 +32,7 @@ export type StorefrontProduct = {
   // for physical, and for non-physical only when the seller set a sales cap (then
   // `stock` carries the remaining quota). false → unlimited, `stock` ignored.
   track_stock?: boolean;
+  preorder?: PublicPreorder;
   // Populated by GetStore for the kiosk fast-checkout option sheet.
   has_variants?: boolean;
   variants?: KioskVariant[];
@@ -45,7 +48,10 @@ function shouldHideStock(p: {
   product_type?: string;
   stock: number;
   track_stock?: boolean;
+  preorder?: PublicPreorder;
 }): boolean {
+  // A closed pre-order reports stock 0; its own tag says why.
+  if (p.preorder?.closed) return true;
   // Show the stock/sold-out badge only for products that enforce a finite
   // quantity. track_stock comes from the server (true for physical + capped
   // digital); the ?? fallback keeps old behavior if it's ever absent.
@@ -55,8 +61,8 @@ function shouldHideStock(p: {
 
 // Label for the finite-quantity badge: physical products show "Stok"; non-physical
 // (digital/course) show "Kuota". Same underlying number — the BE tracks it as stock.
-function stockWord(p: { product_type?: string }): string {
-  return p.product_type === "physical" ? "Stok" : "Kuota";
+function stockWord(p: { product_type?: string; preorder?: PublicPreorder }): string {
+  return p.product_type === "physical" && !p.preorder ? "Stok" : "Kuota";
 }
 
 type StorefrontCategory = {
@@ -484,6 +490,7 @@ export function ProductCard({
           className="text-base text-neutral-900"
           showBadge
         />
+        <PreorderTag preorder={p.preorder} />
         {!shouldHideStock(p) && (
           <p className="mt-1 text-xs text-neutral-500">
             {p.stock > 0 ? `${stockWord(p)}: ${p.stock}` : `${stockWord(p)} habis`}
@@ -726,6 +733,7 @@ function ProductListItem({
             {p.description}
           </p>
         )}
+        <PreorderTag preorder={p.preorder} />
         <div className="mt-auto flex items-baseline justify-between gap-2">
           <ProductPrice
             priceCents={p.price_cents}
@@ -807,6 +815,7 @@ function ProductHeroCard({
           >
             {p.name}
           </p>
+          <PreorderTag preorder={p.preorder} />
           <div className="flex items-baseline justify-between gap-3">
             <ProductPrice
               priceCents={p.price_cents}
@@ -877,6 +886,7 @@ function ProductCompactCard({
           compareAtCents={p.compare_at_price_cents}
           className="text-sm text-neutral-900"
         />
+        <PreorderTag preorder={p.preorder} />
       </div>
     </Link>
   );
@@ -958,6 +968,7 @@ function ProductMagazineCard({
               compareAtCents={p.compare_at_price_cents}
               className={forceMobile ? "text-sm" : "text-base sm:text-lg"}
             />
+            <PreorderTag preorder={p.preorder} />
           </div>
         </div>
       </Link>
@@ -993,6 +1004,7 @@ function ProductMagazineCard({
           compareAtCents={p.compare_at_price_cents}
           className="text-sm text-neutral-900"
         />
+        <PreorderTag preorder={p.preorder} />
       </div>
     </Link>
   );
@@ -1046,6 +1058,7 @@ function ProductFeedCard({
             {p.description}
           </p>
         )}
+        <PreorderTag preorder={p.preorder} />
         <div className="mt-1 flex items-baseline justify-between gap-3">
           <p className="font-display text-lg font-semibold text-neutral-900">
             {formatRupiah(p.price_cents)}
@@ -1081,7 +1094,7 @@ function ProductKioskCard({ p, storeSlug }: { p: StorefrontProduct; storeSlug: s
   const qty = hasOptions
     ? (cart?.items.filter((x) => x.product_id === p.id).reduce((s, x) => s + x.qty, 0) ?? 0)
     : (cart?.items.find((x) => cartItemKey(x) === simpleKey)?.qty ?? 0);
-  const outOfStock = !shouldHideStock(p) && p.stock === 0;
+  const outOfStock = !!p.preorder?.closed || (!shouldHideStock(p) && p.stock === 0);
   const atStockLimit = !shouldHideStock(p) && qty >= p.stock;
 
   function handleAdd() {
@@ -1100,6 +1113,7 @@ function ProductKioskCard({ p, storeSlug }: { p: StorefrontProduct; storeSlug: s
       photo_url: p.photo_urls[0],
       product_type: p.product_type ?? "physical",
       available_stock: p.stock,
+      preorder_ship_date: p.preorder?.ship_date,
     });
   }
 
@@ -1180,6 +1194,7 @@ function ProductKioskCard({ p, storeSlug }: { p: StorefrontProduct; storeSlug: s
           <p className="mt-1 font-display text-base font-bold text-brand-600">
             {formatRupiah(p.price_cents)}
           </p>
+          <PreorderTag preorder={p.preorder} />
         </div>
 
         {hasOptions ? (
@@ -1259,6 +1274,7 @@ function ProductKatalogCard({ p, storeSlug }: { p: StorefrontProduct; storeSlug:
         {p.description && (
           <p className="line-clamp-2 text-xs text-neutral-500 leading-relaxed">{p.description}</p>
         )}
+        <PreorderTag preorder={p.preorder} />
         <div className="mt-auto flex items-center justify-between gap-2">
           <p className="font-display text-base font-bold text-neutral-900">{formatRupiah(p.price_cents)}</p>
           {!shouldHideStock(p) && p.stock > 0 && (
@@ -1298,6 +1314,7 @@ function ProductPosterCard({ p, storeSlug }: { p: StorefrontProduct; storeSlug: 
       <div className="absolute bottom-0 left-0 right-0 p-4">
         <p className="line-clamp-2 font-display text-base font-semibold text-white leading-tight">{p.name}</p>
         <p className="mt-1.5 font-display text-lg font-bold text-white/95">{formatRupiah(p.price_cents)}</p>
+        <PreorderTag preorder={p.preorder} />
         {!shouldHideStock(p) && p.stock === 0 && (
           <span className="mt-1 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
             {stockWord(p)} habis
